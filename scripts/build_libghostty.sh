@@ -64,9 +64,11 @@ fetch_zig() {
 	local url="https://ziglang.org/download/$ZIG_VERSION/$name" file="$build/dl/$name"
 	mkdir -p "$build/dl"
 	echo ">> downloading Zig $ZIG_VERSION ($1)"
-	local want
-	want="$(curl -fsSL https://ziglang.org/download/index.json \
-		| awk -v u="\"$url\"" 'index($0, u) { f = 1; next } f && /"shasum"/ { gsub(/[",]/, ""); print $2; exit }')"
+	# Fetch the whole index first: piping it into awk, which stops at the
+	# first match, would make curl fail writing the rest.
+	local index want
+	index="$(curl -fsSL https://ziglang.org/download/index.json)"
+	want="$(awk -v u="\"$url\"" 'index($0, u) { f = 1; next } f && /"shasum"/ { gsub(/[",]/, ""); print $2; exit }' <<<"$index")"
 	if [[ -z "$want" ]]; then
 		echo "!! Zig's release index has no $name; set ZIG=/path/to/zig-$ZIG_VERSION" >&2
 		exit 1

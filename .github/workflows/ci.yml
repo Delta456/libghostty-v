@@ -16,13 +16,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # V's latest master, pinned to its current commit so setup-v can cache
-      # the build: V is only rebuilt when master has moved.
+      # V's latest master, cached by its commit: V is only rebuilt when
+      # master has moved since the last run.
       - id: v
         run: echo "sha=$(git ls-remote https://github.com/vlang/v refs/heads/master | cut -f1)" >> "$GITHUB_OUTPUT"
-      - uses: vlang/setup-v@v1
+      - id: v-cache
+        uses: actions/cache@v4
         with:
-          version: ${{ steps.v.outputs.sha }}
+          path: ~/v
+          key: v-${{ steps.v.outputs.sha }}
+      - if: steps.v-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/v
+          curl -fsSL "https://codeload.github.com/vlang/v/tar.gz/${{ steps.v.outputs.sha }}" | tar -xz --strip-components=1 -C ~/v
+          make -C ~/v
+      - run: echo "$HOME/v" >> "$GITHUB_PATH"
 
       # ghostling (V's gg) needs X11, GL and EGL headers to compile.
       - run: sudo apt-get update && sudo apt-get install -y libx11-dev libxi-dev libxcursor-dev libxrandr-dev libgl-dev libegl-dev

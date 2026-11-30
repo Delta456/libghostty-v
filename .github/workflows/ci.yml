@@ -16,9 +16,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # V's latest master, pinned to its current commit so setup-v can cache
+      # the build: V is only rebuilt when master has moved.
+      - id: v
+        run: echo "sha=$(git ls-remote https://github.com/vlang/v refs/heads/master | cut -f1)" >> "$GITHUB_OUTPUT"
       - uses: vlang/setup-v@v1
         with:
-          check-latest: true
+          version: ${{ steps.v.outputs.sha }}
 
       # ghostling (V's gg) needs X11, GL and EGL headers to compile.
       - run: sudo apt-get update && sudo apt-get install -y libx11-dev libxi-dev libxcursor-dev libxrandr-dev libgl-dev libegl-dev

@@ -1,0 +1,34 @@
+# Builds libghostty-vt from the pinned release and tests the bindings with
+# V's latest master (they must compile with it; the daily run catches V
+# changes): `make check`, the shared library, ghostling and the API docs.
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * *'
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: vlang/setup-v@v1
+        with:
+          check-latest: true
+
+      # ghostling (V's gg) needs X11, GL and EGL headers to compile.
+      - run: sudo apt-get update && sudo apt-get install -y libx11-dev libxi-dev libxcursor-dev libgl-dev libegl-dev
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/dl
+            build/zig-*
+            build/ghostty-vt
+          key: libghostty-${{ hashFiles('ghostty.pin', 'scripts/build_libghostty.sh', 'scripts/release.sh') }}
+
+      - run: make check test-dynamic ghostling-smoke docs

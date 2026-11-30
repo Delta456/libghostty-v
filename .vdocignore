@@ -1,0 +1,5 @@
+# Folders `v doc` should not document: build output (contains the Ghostty
+# checkout and Zig), tests and examples.
+build/
+tests/
+examples/

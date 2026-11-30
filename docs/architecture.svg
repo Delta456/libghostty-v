@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 410" width="1120" height="410" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="title desc">
+  <title id="title">How libghostty-v fits between a program and your app</title>
+  <desc id="desc">A program's output goes through a pseudo-terminal into a libghostty Terminal, which a RenderState turns into rows and cells for your app to draw. Your app's keys and mouse go through the input encoders back to the program; the terminal sends its replies and pasted text there too.</desc>
+  <style>
+    .lib  { fill: #eef4ff; stroke: #3b6fd8; }
+    .ext  { fill: #f4f4f5; stroke: #a1a1aa; }
+    .zone { fill: none; stroke: #3b6fd8; stroke-dasharray: 6 5; opacity: .55; }
+    .t    { fill: #18181b; }
+    .mono { fill: #3b6fd8; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .sub  { fill: #52525b; }
+    .flow { stroke: #52525b; fill: none; stroke-width: 1.6; }
+    .side { stroke: #3b6fd8; fill: none; stroke-width: 1.4; stroke-dasharray: 5 4; }
+    .lbl  { fill: #3f3f46; }
+    .slbl { fill: #3b6fd8; }
+    .head { fill: #52525b; }
+    .shead { fill: #3b6fd8; }
+    @media (prefers-color-scheme: dark) {
+      .lib  { fill: #17233d; stroke: #79a2ff; }
+      .ext  { fill: #232327; stroke: #6b6b74; }
+      .zone { stroke: #79a2ff; }
+      .t    { fill: #f4f4f5; }
+      .mono { fill: #8fb3ff; }
+      .sub  { fill: #a1a1aa; }
+      .flow { stroke: #a1a1aa; }
+      .side { stroke: #79a2ff; }
+      .lbl  { fill: #d4d4d8; }
+      .slbl { fill: #8fb3ff; }
+      .head { fill: #a1a1aa; }
+      .shead { fill: #79a2ff; }
+    }
+  </style>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" class="head"/>
+    </marker>
+    <marker id="s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" class="shead"/>
+    </marker>
+  </defs>
+
+  <!-- what belongs to the library -->
+  <rect class="zone" x="212" y="62" width="696" height="326" rx="16"/>
+  <text class="slbl" x="228" y="378" font-size="13" font-weight="600">libghostty-v</text>
+
+  <!-- the program -->
+  <rect class="ext" x="20" y="90" width="130" height="250" rx="10"/>
+  <text class="t" x="85" y="205" font-size="17" font-weight="700" text-anchor="middle">Program</text>
+  <text class="sub" x="85" y="228" font-size="13" text-anchor="middle">shell, vim,</text>
+  <text class="sub" x="85" y="245" font-size="13" text-anchor="middle">htop, …</text>
+
+  <!-- pty -->
+  <rect class="lib" x="230" y="90" width="130" height="250" rx="10"/>
+  <text class="mono" x="295" y="194" font-size="12" text-anchor="middle">libghostty.pty</text>
+  <text class="t" x="295" y="218" font-size="17" font-weight="700" text-anchor="middle">Pty</text>
+  <text class="sub" x="295" y="240" font-size="13" text-anchor="middle">runs it in a</text>
+  <text class="sub" x="295" y="257" font-size="13" text-anchor="middle">pseudo-terminal</text>
+
+  <!-- terminal -->
+  <rect class="lib" x="440" y="90" width="210" height="100" rx="10"/>
+  <text class="mono" x="545" y="114" font-size="12" text-anchor="middle">libghostty</text>
+  <text class="t" x="545" y="138" font-size="17" font-weight="700" text-anchor="middle">Terminal</text>
+  <text class="sub" x="545" y="159" font-size="13" text-anchor="middle">screen · scrollback · images</text>
+  <text class="sub" x="545" y="176" font-size="13" text-anchor="middle">selection · search · snapshots</text>
+
+  <!-- encoders -->
+  <rect class="lib" x="440" y="250" width="210" height="90" rx="10"/>
+  <text class="mono" x="545" y="274" font-size="12" text-anchor="middle">libghostty</text>
+  <text class="t" x="545" y="298" font-size="17" font-weight="700" text-anchor="middle">Key &amp; mouse encoders</text>
+  <text class="sub" x="545" y="320" font-size="13" text-anchor="middle">legacy and Kitty protocols</text>
+
+  <!-- render state -->
+  <rect class="lib" x="730" y="90" width="160" height="100" rx="10"/>
+  <text class="mono" x="810" y="114" font-size="12" text-anchor="middle">libghostty</text>
+  <text class="t" x="810" y="138" font-size="17" font-weight="700" text-anchor="middle">RenderState</text>
+  <text class="sub" x="810" y="159" font-size="13" text-anchor="middle">what to draw,</text>
+  <text class="sub" x="810" y="176" font-size="13" text-anchor="middle">colors resolved</text>
+
+  <!-- your app -->
+  <rect class="ext" x="970" y="90" width="130" height="250" rx="10"/>
+  <text class="t" x="1035" y="205" font-size="17" font-weight="700" text-anchor="middle">Your app</text>
+  <text class="sub" x="1035" y="228" font-size="13" text-anchor="middle">window, GPU</text>
+  <text class="sub" x="1035" y="245" font-size="13" text-anchor="middle">or TUI</text>
+
+  <!-- output path -->
+  <path class="flow" d="M150,125 H228" marker-end="url(#a)"/>
+  <text class="lbl" x="190" y="117" font-size="12" text-anchor="middle">output</text>
+  <path class="flow" d="M360,125 H438" marker-end="url(#a)"/>
+  <text class="lbl" x="400" y="117" font-size="12" text-anchor="middle">vt_write</text>
+  <path class="flow" d="M650,125 H728" marker-end="url(#a)"/>
+  <text class="lbl" x="690" y="117" font-size="12" text-anchor="middle">update</text>
+  <path class="flow" d="M890,125 H968" marker-end="url(#a)"/>
+  <text class="lbl" x="930" y="117" font-size="12" text-anchor="middle">rows, cells</text>
+
+  <!-- input path -->
+  <path class="flow" d="M970,295 H652" marker-end="url(#a)"/>
+  <text class="lbl" x="811" y="287" font-size="12" text-anchor="middle">keys, mouse, focus</text>
+  <path class="flow" d="M440,295 H362" marker-end="url(#a)"/>
+  <text class="lbl" x="400" y="287" font-size="12" text-anchor="middle">bytes</text>
+  <path class="flow" d="M230,295 H152" marker-end="url(#a)"/>
+  <text class="lbl" x="190" y="287" font-size="12" text-anchor="middle">input</text>
+
+  <!-- side channels -->
+  <path class="side" d="M440,165 H362" marker-end="url(#s)"/>
+  <text class="slbl" x="400" y="158" font-size="11" text-anchor="middle">replies, pastes</text>
+  <path class="side" d="M545,190 V248" marker-end="url(#s)"/>
+  <text class="slbl" x="553" y="224" font-size="11">modes</text>
+  <path class="side" d="M545,90 V40 H1035 V88" marker-end="url(#s)"/>
+  <text class="slbl" x="790" y="33" font-size="12" text-anchor="middle">callbacks: title, bell, clipboard, notifications, …</text>
+</svg>

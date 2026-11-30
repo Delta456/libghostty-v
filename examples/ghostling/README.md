@@ -27,8 +27,9 @@ make ghostling
 The smoke test runs `printf hello` in a pty and checks the screen, rendering,
 key encoding and selection.
 
-On Linux, V's `gg` needs the X11, Xi, Xcursor, GL and EGL development
-packages (`libegl-dev` on Debian/Ubuntu) to compile.
+On Linux, V's `gg` needs the X11, Xi, Xcursor, Xrandr, GL and EGL
+development packages to compile (on Debian/Ubuntu: `libx11-dev libxi-dev
+libxcursor-dev libxrandr-dev libgl-dev libegl-dev`).
 
 ### Fonts
 

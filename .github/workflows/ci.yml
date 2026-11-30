@@ -21,7 +21,7 @@ jobs:
           check-latest: true
 
       # ghostling (V's gg) needs X11, GL and EGL headers to compile.
-      - run: sudo apt-get update && sudo apt-get install -y libx11-dev libxi-dev libxcursor-dev libgl-dev libegl-dev
+      - run: sudo apt-get update && sudo apt-get install -y libx11-dev libxi-dev libxcursor-dev libxrandr-dev libgl-dev libegl-dev
 
       - uses: actions/cache@v4
         with:

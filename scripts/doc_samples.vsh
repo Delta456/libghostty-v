@@ -132,9 +132,11 @@ fn main() {
 // line or an attribute separates from its declaration, and drop indentation.
 fn collect_samples() ![]Sample {
 	mut paths := ['${root}/README.md']
-	paths << os.glob('${root}/*/README.md', '${root}/host/*/README.md')!
+	paths << readmes_in(root)!
+	paths << readmes_in('${root}/host')!
 	paths << os.walk_ext('${root}/host', '.v').sorted()
-	paths << os.glob('${root}/pty/*.v', '${root}/src/*.v')!
+	paths << release.files_in('${root}/pty', '.v')!
+	paths << release.files_in('${root}/src', '.v')!
 	mut samples := []Sample{}
 	for path in paths {
 		is_readme := path.ends_with('.md')
@@ -167,13 +169,25 @@ fn collect_samples() ![]Sample {
 	return samples
 }
 
+// readmes_in returns the README.md of each folder in `dir`, sorted.
+fn readmes_in(dir string) ![]string {
+	mut paths := []string{}
+	for name in os.ls(dir)!.sorted() {
+		path := os.join_path(dir, name, 'README.md')
+		if os.is_file(path) {
+			paths << path
+		}
+	}
+	return paths
+}
+
 // public_types gives every public type of libghostty, for the fragments'
 // selective import. It reads the declaration lines, because astquery's
 // declarations leave out whether an item is `pub`.
 fn public_types() !map[string]bool {
 	mut type_re := regex.regex_opt(r'^pub \w+ [A-Z]\w*')!
 	mut types := map[string]bool{}
-	for path in os.glob('${root}/src/*.v')! {
+	for path in release.files_in('${root}/src', '.v')! {
 		for line in os.read_lines(path)! {
 			start, end := type_re.match_string(line)
 			if start == 0 && line.fields()[1] in ['struct', 'enum', 'type', 'interface']

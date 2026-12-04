@@ -193,6 +193,14 @@ pub fn private_temp_dir(name string) !string {
 	return path
 }
 
+// files_in returns the sorted paths of the entries of `dir` (not of its
+// subfolders) whose names end in `ext`. The scripts use it instead of
+// `os.glob`, which also returns a parent folder when two folders in a row of
+// the path have the same name (`…/libghostty-v/libghostty-v`, as on CI).
+pub fn files_in(dir string, ext string) ![]string {
+	return os.ls(dir)!.filter(it.ends_with(ext)).sorted().map(os.join_path(dir, it))
+}
+
 // is_setting_name reports whether `name` can name a setting in ghostty.pin.
 fn is_setting_name(name string) bool {
 	return name != '' && name.bytes().all(it.is_capital() || it.is_digit() || it == `_`)

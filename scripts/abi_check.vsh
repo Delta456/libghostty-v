@@ -248,9 +248,7 @@ fn load_types(path string) !Doc {
 // declarations in src/. Each block ends at the next line starting with `}`.
 fn read_bindings() Bindings {
 	mut bindings := Bindings{}
-	mut paths := os.glob('${root}/src/*.v') or { [] }
-	paths.sort()
-	for path in paths {
+	for path in release.files_in('${root}/src', '.v') or { [] } {
 		if path.ends_with('_test.v') {
 			continue
 		}

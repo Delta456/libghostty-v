@@ -247,12 +247,37 @@ fn test_doc_samples_passes_and_reports_a_broken_sample() {
 	t.append('README.md', '\n```v\nn := 1\nundefined_name(n)\n```\n')
 	t.append('src/color.c.v', '\n// sample_holder shows a broken doc comment sample:\n// ```v\n' +
 		'// fn main() {\n//     println(no_such_value)\n// }\n// ```\nfn sample_holder() {}\n')
+	// A README in a folder between the first and the last one listed, and one a
+	// level down.
+	t.append('host/README.md', '\n```v\nundefined_in_host()\n```\n')
+	t.append('host/system_clipboard/README.md', '\n```v\nundefined_in_clipboard()\n```\n')
 	code2, out2 := t.run('doc_samples', vpath)
 	assert code2 == 1, out2
 	assert out2.contains('README.md:'), out2
 	assert out2.contains('sample line 2: ') && out2.contains('undefined_name'), out2
+	assert out2.contains('host/README.md:') && out2.contains('undefined_in_host'), out2
+	assert out2.contains('host/system_clipboard/README.md:')
+		&& out2.contains('undefined_in_clipboard'), out2
 	assert out2.contains('src/color.c.v:'), out2
 	assert out2.contains('no_such_value'), out2
+}
+
+// On GitHub the checkout is `…/libghostty-v/libghostty-v`. V's `os.glob`
+// returns the parent folder too for such a path, which the checks then failed
+// to read. The checks read only the `.v` files of src/: a file with another
+// ending stays unread.
+fn test_checks_run_in_a_path_that_repeats_a_folder_name() {
+	t := Tree.new(os.join_path('repeat', 'repeat'), ['abi_check', 'doc_samples'])
+	os.write_file(os.join_path(t.root, 'src', 'notes.txt'), 'pub struct NotAType {}\n') or {
+		panic(err)
+	}
+	code, out := t.run('abi_check')
+	assert code == 0 && out.contains('ABI check passed.'), out
+	mods := os.join_path(work, 'repeat_mods')
+	os.mkdir_all(mods) or { panic(err) }
+	os.symlink(t.root, os.join_path(mods, 'libghostty')) or { panic(err) }
+	code2, out2 := t.run('doc_samples', '${mods}|@vlib|@vmodules')
+	assert code2 == 0 && out2.contains('doc samples: '), out2
 }
 
 // make_work_dir makes the folder the scratch trees go in, inside V's own

@@ -29,7 +29,7 @@ as closures.
 
 ```sh
 v install --git https://github.com/delta456/libghostty-v
-~/.vmodules/libghostty/scripts/build_libghostty.sh
+v run ~/.vmodules/libghostty/scripts/build_libghostty.vsh
 ```
 
 The second command builds libghostty-vt, which is written in Zig. It
@@ -37,7 +37,9 @@ downloads the verified release sources and Zig itself and takes a few
 minutes, once. Programs then link the library statically.
 
 To use a libghostty-vt you already have, point `PKG_CONFIG_PATH` at it (and
-pass `-d ghostty_dynamic` to link the shared library). Programs check at
+pass `-d ghostty_dynamic` to link the shared library). A static
+libghostty-vt that pkg-config finds on its own, such as one installed in
+`/usr/local`, is also used before the module's own build. Programs check at
 startup that its version fits.
 
 ## Quick start

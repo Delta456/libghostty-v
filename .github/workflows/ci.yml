@@ -41,6 +41,7 @@ jobs:
             build/dl
             build/zig-*
             build/ghostty-vt
-          key: libghostty-${{ hashFiles('ghostty.pin', 'scripts/build_libghostty.sh', 'scripts/release.sh') }}
+          key: libghostty-${{ hashFiles('ghostty.pin', 'scripts/build_libghostty.vsh', 'scripts/release/release.v') }}
 
-      - run: make check test-dynamic ghostling-smoke docs
+      # A runner has no laptop to keep cool: build the examples on every CPU.
+      - run: make check test-dynamic ghostling-smoke docs JOBS="$(nproc)"

@@ -1,0 +1,234 @@
+# Every `fn C.ghostty_*` declared in src/, by what it does to a terminal.
+# Checked by scripts/terminal_guard_check.vsh (part of `make vet`), which
+# explains the classes. A new binding must be added here.
+#
+#   none       touches no terminal
+#   read       only reads a terminal
+#   track      registers or drops a pin or search with the terminal's page
+#              list (tracked_pins). libghostty only walks that list in page
+#              list operations, which never run while a callback does
+#              (PageList.zig trackPin/untrackPin), so it is allowed anywhere.
+#   release    frees a terminal (Terminal.free panics while one is busy)
+#   change     changes a terminal: needs check_idle / enter / before_update
+#   callbacks  runs callbacks or a V reader/writer: needs enter / while_reading
+
+# callbacks
+ghostty_formatter_format callbacks
+ghostty_snapshot_decoder_next callbacks
+ghostty_snapshot_encode callbacks
+ghostty_terminal_continuation_write callbacks
+ghostty_terminal_paste callbacks
+ghostty_terminal_reset callbacks
+ghostty_terminal_resize callbacks
+ghostty_terminal_vt_write callbacks
+ghostty_terminal_vt_write_until callbacks
+
+# change
+ghostty_kitty_graphics_animation_tick change
+ghostty_render_state_begin_update change
+ghostty_render_state_update change
+ghostty_search_select_next change
+ghostty_search_select_prev change
+ghostty_selection_gesture_event change
+ghostty_terminal_compress change
+ghostty_terminal_scroll_viewport change
+ghostty_terminal_set change
+
+# release
+ghostty_terminal_free release
+
+# track
+ghostty_search_feed track
+ghostty_search_free track
+ghostty_search_new track
+ghostty_search_run track
+ghostty_search_set track
+ghostty_search_tick track
+ghostty_selection_gesture_free track
+ghostty_selection_gesture_new track
+ghostty_selection_gesture_reset track
+ghostty_terminal_grid_ref_track track
+ghostty_tracked_grid_ref_free track
+ghostty_tracked_grid_ref_set track
+
+# read
+ghostty_cell_get read
+ghostty_cell_get_multi read
+ghostty_formatter_format_alloc read
+ghostty_formatter_format_buf read
+ghostty_formatter_terminal_new read
+ghostty_grid_ref_cell read
+ghostty_grid_ref_graphemes read
+ghostty_grid_ref_hyperlink_uri read
+ghostty_grid_ref_row read
+ghostty_grid_ref_style read
+ghostty_key_encoder_set_from_terminal read
+ghostty_kitty_graphics_get read
+ghostty_kitty_graphics_image read
+ghostty_kitty_graphics_image_get read
+ghostty_kitty_graphics_image_get_multi read
+ghostty_kitty_graphics_placement_get read
+ghostty_kitty_graphics_placement_get_multi read
+ghostty_kitty_graphics_placement_grid_size read
+ghostty_kitty_graphics_placement_next read
+ghostty_kitty_graphics_placement_pixel_size read
+ghostty_kitty_graphics_placement_rect read
+ghostty_kitty_graphics_placement_render_info read
+ghostty_kitty_graphics_placement_source_rect read
+ghostty_kitty_graphics_placement_viewport_pos read
+ghostty_mouse_encoder_set_from_terminal read
+ghostty_row_get read
+ghostty_row_get_multi read
+ghostty_search_get read
+ghostty_search_get_multi read
+ghostty_selection_gesture_get read
+ghostty_selection_gesture_get_multi read
+ghostty_snapshot_encode_alloc read
+ghostty_snapshot_encode_buf read
+ghostty_terminal_compression_activity read
+ghostty_terminal_continuation_alloc read
+ghostty_terminal_continuation_buf read
+ghostty_terminal_get read
+ghostty_terminal_get_multi read
+ghostty_terminal_grid_ref read
+ghostty_terminal_point_from_grid_ref read
+ghostty_terminal_select_all read
+ghostty_terminal_select_line read
+ghostty_terminal_select_output read
+ghostty_terminal_select_word read
+ghostty_terminal_select_word_between read
+ghostty_terminal_selection_adjust read
+ghostty_terminal_selection_contains read
+ghostty_terminal_selection_equal read
+ghostty_terminal_selection_order read
+ghostty_terminal_selection_ordered read
+ghostty_tracked_grid_ref_has_value read
+ghostty_tracked_grid_ref_point read
+ghostty_tracked_grid_ref_snapshot read
+
+# none
+ghostty_alloc none
+ghostty_build_info none
+ghostty_color_contrast none
+ghostty_color_luminance none
+ghostty_color_palette_default none
+ghostty_color_palette_generate none
+ghostty_color_parse none
+ghostty_color_parse_palette_entry none
+ghostty_color_parse_x11 none
+ghostty_color_perceived_luminance none
+ghostty_color_rgb_get none
+ghostty_color_scheme_report_encode none
+ghostty_color_x11_name_count none
+ghostty_color_x11_names none
+ghostty_focus_encode none
+ghostty_formatter_free none
+ghostty_formatter_get none
+ghostty_formatter_set none
+ghostty_free none
+ghostty_key_encoder_encode none
+ghostty_key_encoder_free none
+ghostty_key_encoder_new none
+ghostty_key_encoder_set none
+ghostty_key_event_free none
+ghostty_key_event_get_action none
+ghostty_key_event_get_composing none
+ghostty_key_event_get_consumed_mods none
+ghostty_key_event_get_key none
+ghostty_key_event_get_mods none
+ghostty_key_event_get_unshifted_codepoint none
+ghostty_key_event_get_utf8 none
+ghostty_key_event_new none
+ghostty_key_event_set_action none
+ghostty_key_event_set_composing none
+ghostty_key_event_set_consumed_mods none
+ghostty_key_event_set_key none
+ghostty_key_event_set_mods none
+ghostty_key_event_set_unshifted_codepoint none
+ghostty_key_event_set_utf8 none
+ghostty_kitty_graphics_placement_iterator_free none
+ghostty_kitty_graphics_placement_iterator_new none
+ghostty_kitty_graphics_placement_iterator_set none
+ghostty_mode_report_encode none
+ghostty_mouse_encoder_encode none
+ghostty_mouse_encoder_free none
+ghostty_mouse_encoder_new none
+ghostty_mouse_encoder_reset none
+ghostty_mouse_encoder_set none
+ghostty_mouse_event_clear_button none
+ghostty_mouse_event_free none
+ghostty_mouse_event_get_action none
+ghostty_mouse_event_get_button none
+ghostty_mouse_event_get_mods none
+ghostty_mouse_event_get_position none
+ghostty_mouse_event_new none
+ghostty_mouse_event_set_action none
+ghostty_mouse_event_set_button none
+ghostty_mouse_event_set_mods none
+ghostty_mouse_event_set_position none
+ghostty_osc_command_data none
+ghostty_osc_command_type none
+ghostty_osc_end none
+ghostty_osc_free none
+ghostty_osc_new none
+ghostty_osc_next none
+ghostty_osc_reset none
+ghostty_osc_set none
+ghostty_paste_encode none
+ghostty_paste_is_safe none
+ghostty_render_state_clean none
+ghostty_render_state_end_update none
+ghostty_render_state_free none
+ghostty_render_state_get none
+ghostty_render_state_get_multi none
+ghostty_render_state_image_get none
+ghostty_render_state_image_get_multi none
+ghostty_render_state_image_iterator_free none
+ghostty_render_state_image_iterator_new none
+ghostty_render_state_image_iterator_next none
+ghostty_render_state_new none
+ghostty_render_state_row_cells_free none
+ghostty_render_state_row_cells_get none
+ghostty_render_state_row_cells_get_multi none
+ghostty_render_state_row_cells_new none
+ghostty_render_state_row_cells_next none
+ghostty_render_state_row_cells_select none
+ghostty_render_state_row_get none
+ghostty_render_state_row_get_multi none
+ghostty_render_state_row_iterator_free none
+ghostty_render_state_row_iterator_new none
+ghostty_render_state_row_iterator_next none
+ghostty_render_state_row_iterator_next_dirty none
+ghostty_render_state_row_set none
+ghostty_render_state_set none
+ghostty_selection_gesture_event_free none
+ghostty_selection_gesture_event_new none
+ghostty_selection_gesture_event_set none
+ghostty_sgr_attribute_tag none
+ghostty_sgr_attribute_value none
+ghostty_sgr_free none
+ghostty_sgr_new none
+ghostty_sgr_next none
+ghostty_sgr_reset none
+ghostty_sgr_set_params none
+ghostty_sgr_unknown_full none
+ghostty_sgr_unknown_partial none
+ghostty_size_report_encode none
+ghostty_sized_init none
+ghostty_snapshot_decoder_decode none  # creates the terminal it returns
+ghostty_snapshot_decoder_free none
+ghostty_snapshot_decoder_get none
+ghostty_snapshot_decoder_get_multi none
+ghostty_snapshot_decoder_new none
+ghostty_snapshot_decoder_new_buf none
+ghostty_snapshot_decoder_ready none  # creates the terminal it returns
+ghostty_snapshot_decoder_set none
+ghostty_style_default none
+ghostty_style_is_default none
+ghostty_sys_log_stderr none
+ghostty_sys_set none
+ghostty_terminal_new none  # creates the terminal
+ghostty_type_json none
+ghostty_unicode_codepoint_width none
+ghostty_unicode_grapheme_width none
+ghostty_version none

@@ -3,7 +3,7 @@
 ## Commands
 
 - Build libghostty-vt (pinned in `ghostty.pin`): `make lib`
-  (`scripts/build_libghostty.sh`, into `build/ghostty-vt`, which the module
+  (`scripts/build_libghostty.vsh`, into `build/ghostty-vt`, which the module
   finds by itself; a custom `PREFIX` needs `PKG_CONFIG_PATH`)
 - Test: `make test` (also `make test-gcc` before finishing). `make check`
   runs everything CI runs except `test-dynamic`, `ghostling-smoke` and `docs`
@@ -11,27 +11,37 @@
   must compile with it; a V change that breaks them is fixed here, or worked
   around and listed under "V compiler bugs to avoid". Tests need the
   module on V's path, which the Makefile sets up (a `libghostty` link in
-  `~/.cache/libghostty-v/vmodules`, outside the repo so recursive tools don't loop).
+  `~/.cache/libghostty-v/vmodules-<checksum>`, one per checkout, outside the
+  repo so recursive tools don't loop).
 - Format: `v fmt -w .`
-- Lint: `make vet` must print nothing. It runs `v vet` and
-  `scripts/layout_check.py`, which checks the file layout below. Builds and
-  tests must also be free of compiler notices/warnings.
-- Doc samples: `make doc-samples` (`scripts/doc_samples.py`, part of `make
+- Lint: `make vet` must print nothing. It runs `v fmt -verify` (so the
+  checks below read code in the layout `v fmt` writes), `v vet`,
+  `scripts/layout_check.vsh`, which checks the file layout below, and
+  `scripts/terminal_guard_check.vsh` (see Re-entrancy). Builds and tests must
+  also be free of compiler notices/warnings. The checks in `scripts/` are V
+  scripts (`v run scripts/<name>.vsh`), so working on the bindings needs no
+  Python: V, a C compiler, make and the usual shell tools (curl, tar, diff).
+  They read V code with V's own parser (`v.astquery`; `layout_check` also
+  walks the raw `v.flat` tree), and `make` builds each once into
+  `build/tools/`. These are compiler APIs that can
+  change on V master: when `make vet` or `make api-check` fails to compile a
+  check, update the script.
+- Doc samples: `make doc-samples` (`scripts/doc_samples.vsh`, part of `make
   check`) type-checks every ```` ```v ```` block in the READMEs and doc
   comments (see Docs below).
 - C headers: `include/` holds the headers of the release in `ghostty.pin`,
   and the module always compiles against them (only the library is looked
   up). `make headers` refreshes them from the pinned build;
-  `update_libghostty.sh` does it on a pin bump. Never edit them by hand.
-- API coverage vs headers: `scripts/api_check.sh include`; ABI (enum values,
-  struct layouts) vs the real library: `scripts/abi_check.py`. `make
+  `update_libghostty.vsh` does it on a pin bump. Never edit them by hand.
+- API coverage vs headers: `v run scripts/api_check.vsh include`; ABI (enum values,
+  struct layouts) vs the real library: `v run scripts/abi_check.vsh`. `make
   api-check` runs both and checks that `include/` matches the built library.
-- Header changes between releases: `scripts/header_diff.sh OLD [NEW]`
+- Header changes between releases: `v run scripts/header_diff.vsh OLD [NEW]`
   (versions, e.g. `1.0.1`; downloads and verifies the source tarballs)
 - The library is built from the pinned release's signed source tarballs
   (`ghostty.pin`: version and SHA-256 sums), offline with `zig build
   --system`, for `-Dcpu=baseline`. Move to a new release with
-  `scripts/update_libghostty.sh VERSION`; `GHOSTTY_SRC=<checkout>` builds an
+  `v run scripts/update_libghostty.vsh VERSION`; `GHOSTTY_SRC=<checkout>` builds an
   unreleased commit instead.
 
 ## Layout
@@ -99,7 +109,7 @@ Rules:
   not fields. Examples: `examples/<name>/main.v`.
 
 Each file is grouped by type, in this order (`make vet` checks it and
-`scripts/layout_check.py --fix` reorders a file). Sections have no
+`v run scripts/layout_check.vsh --fix` reorders a file). Sections have no
 `// --- …` divider comments; a type's doc comment starts its section:
 1. raw C declarations for that header (`fn C.ghostty_*`, `struct C.Ghostty*`),
 2. public enums, consts and value types that have no methods in the file,
@@ -184,6 +194,10 @@ naming) and its tests.
   calls that change the terminal go through `set_opt` or `scroll_viewport`,
   which return an error from a callback (`check_idle`), and `free()` panics
   there; route new mutating calls through them, or call `check_idle`.
+  Every `fn C.ghostty_*` is classified in `scripts/terminal_calls.txt`
+  (none, read, track, release, change, callbacks), and `make vet` fails when
+  a change or callbacks call sits in a function without its guard, or a
+  declared C function isn't classified. Classify each new binding there.
 - **Shared iterators**: `rows()` hands out `RenderRow` values that share one
   C row iterator. Each records the iterator's move count and fails once it
   has moved on (`check_current`), so a stale row errors instead of reading
@@ -193,9 +207,13 @@ naming) and its tests.
   string interpolation; a `match` containing `or { return … }` written
   directly as a function argument (assign it to a variable first); an `or {}`
   block that yields an option (`f() or { p.next() }` where `next` returns
-  `?T`; use a loop). When the C compiler fails, rerun with
-  `-no-retry-compilation`: V otherwise retries with an older fallback
-  compiler whose errors (`unknown type uint`) hide the real one.
+  `?T`; use a loop); a function named like a C library function that a
+  header the program includes declares (`pause` in `examples/record`), which
+  clashes with it in the generated C. V has no
+  `\e` escape (it stays a backslash and an `e`): write ESC as `\x1b`.
+  When the C compiler fails, rerun with `-no-retry-compilation`: V
+  otherwise retries with an older fallback compiler whose errors
+  (`unknown type uint`) hide the real one.
 - **V keywords**: `spawn`, `select`, `none`, `false`, `fn` can't be function
   or enum member names (`pty.Pty.start`, `select_col`, `.never`, `.clean`,
   `.@fn`). In string literals `$name` is interpolation: use `\$` or raw
@@ -251,14 +269,14 @@ naming) and its tests.
   constants qualified (`libghostty.point_active`), types by name. `make
   doc-samples` checks them. A sample with `fn main` is a whole program; any
   other is a fragment, checked inside a function, which may use the
-  variables listed in `CONTEXT` in `scripts/doc_samples.py` (`t`, `rs`, …)
+  variables listed in `context` in `scripts/doc_samples.vsh` (`t`, `rs`, …)
   without declaring them.
 - Declare C structs (`struct C.Ghostty…`) without `pub` unless code outside
   `src/` needs to name them (`C.GhosttyAllocator` for custom allocators,
   `C.GhosttySysImage` for `host`); public ones appear in the API docs.
   Shared ones belong in `types.c.v`.
-- `.vdocignore` keeps `build/`, `tests/` and `examples/` out of
-  the docs. Never put a link back to the repo inside it: `v doc -m` follows
+- `.vdocignore` keeps `build/`, `tests/`, `examples/` and `scripts/` out
+  of the docs. Never put a link back to the repo inside it: `v doc -m` follows
   links and loops.
 
 ### The main README

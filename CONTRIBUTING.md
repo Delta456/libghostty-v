@@ -4,12 +4,13 @@
 
 ```sh
 git clone https://github.com/delta456/libghostty-v && cd libghostty-v
-make lib                                   # build libghostty-vt (scripts/build_libghostty.sh)
+make lib                                   # build libghostty-vt (scripts/build_libghostty.vsh)
 ln -s "$PWD" ~/.vmodules/libghostty        # optional: make `import libghostty` resolve here
 ```
 
 The Makefile doesn't need the link: it points V at the checkout through a
-link in `~/.cache/libghostty-v/vmodules`.
+link in `~/.cache/libghostty-v/vmodules-<checksum of the checkout's path>`,
+one per checkout.
 
 ## Development
 
@@ -50,7 +51,7 @@ The bindings are pinned to one libghostty-vt release (`ghostty.pin`), and
 only, never Ghostty's main branch.
 
 ```sh
-scripts/update_libghostty.sh 1.0.3   # the new version
+v run scripts/update_libghostty.vsh 1.0.3   # the new version
 ```
 
 This downloads the release's `SHA256SUMS` (checking its signature when
@@ -59,9 +60,9 @@ version, the tarball sums and the release's Zig version into `ghostty.pin`,
 rebuilds the library, writes the C header diff to `build/header-diff.patch`,
 copies the new headers into `include/`, and runs:
 
-- `scripts/api_check.sh`, which lists functions in `include/` that aren't
+- `scripts/api_check.vsh`, which lists functions in `include/` that aren't
   bound yet ("missing") and bound functions that were removed ("stale").
-- `scripts/abi_check.py`, which compares every V enum and C struct
+- `scripts/abi_check.vsh` (`v run scripts/abi_check.vsh`), which compares every V enum and C struct
   declaration with libghostty's own machine-readable ABI description
   (`ghostty_type_json()`). It reports changed or new enum values, and struct
   fields whose size changed. `--keys` prints the value type of every get/set
@@ -76,7 +77,7 @@ update to the same release, port the Go changes, and re-run
 `make api-check test`. Commit `ghostty.pin` and `include/` with the binding
 changes, and update `header_version` in `src/version.c.v`.
 
-`scripts/header_diff.sh OLD [NEW]` shows the header changes between any two
+`v run scripts/header_diff.vsh OLD [NEW]` shows the header changes between any two
 releases. To try an unreleased Ghostty commit, build a Git checkout of it
 instead of the pinned release:
-`GHOSTTY_SRC=/path/to/ghostty scripts/build_libghostty.sh`.
+`GHOSTTY_SRC=/path/to/ghostty v run scripts/build_libghostty.vsh`.

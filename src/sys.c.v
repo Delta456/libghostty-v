@@ -114,9 +114,11 @@ pub fn sys_set_log(f ?SysLogFn) ! {
 // formats each message as "[level](scope): message\n" and writes it to
 // stderr in a thread-safe manner.
 pub fn sys_set_log_stderr() ! {
+	// Drop the V callback only once libghostty has accepted the new hook: on
+	// failure the old trampoline stays installed and still needs it.
+	sys_set_raw(.log, voidptr(C.ghostty_sys_log_stderr))!
 	mut st := sys_callbacks_state()
 	st.log = none
-	sys_set_raw(.log, voidptr(C.ghostty_sys_log_stderr))!
 }
 
 // sys_set_decode_png installs a V PNG decoder, enabling PNG support in the

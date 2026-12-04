@@ -98,7 +98,7 @@ pub fn (mut t Terminal) set_glyph_protocol(enabled bool) ! {
 }
 
 // set_kitty_clipboard_write_max_bytes sets the maximum decoded bytes of a
-// Terminal.new Kitty clipboard protocol (OSC 5522) write; an in-flight write keeps
+// new Kitty clipboard protocol (OSC 5522) write; an in-flight write keeps
 // the limit it started with. Doesn't affect OSC 52. `none` restores the
 // default of 64 MiB; `max_u64` removes the limit.
 pub fn (mut t Terminal) set_kitty_clipboard_write_max_bytes(limit ?uint) ! {

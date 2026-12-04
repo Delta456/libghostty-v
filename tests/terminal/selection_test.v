@@ -1,6 +1,25 @@
 module main
 
+import os
 import libghostty { Formatter, GridRef, PointCoordinate, Selection, SelectionGesture, SelectionGestureBehaviors, SelectionGestureData, SelectionGestureEvent, SelectionGestureGeometry, SurfacePosition, Terminal }
+
+const gesture_case_env = 'LIBGHOSTTY_V_GESTURE_CASE'
+
+// testsuite_begin runs one gesture case instead of the tests when the test
+// binary is started again by `gesture_case`: the case panics, which a test
+// can only see from outside.
+fn testsuite_begin() {
+	name := os.getenv(gesture_case_env)
+	if name == '' {
+		return
+	}
+	run_gesture_case(name) or {
+		eprintln('case failed: ${err}')
+		exit(3)
+	}
+	println('case finished')
+	exit(0)
+}
 
 // sel_grid_ref returns a grid ref for an active-area cell.
 fn sel_grid_ref(t &Terminal, x u16, y u32) !GridRef {
@@ -155,6 +174,9 @@ fn test_selection_gesture_apis() {
 	assert g.event(t, release) == none, 'release should not produce a selection'
 
 	g.reset()
+	// reset needs the terminal the events went to; it clears the gesture.
+	assert g.click_count(t)! == 0
+	assert !g.dragged(t)!
 	press.set_ref(sel_grid_ref(t, 6, 0)!)!
 	press.clear_time_ns()!
 	assert g.event(t, press) == none, 'second press should not produce a selection'
@@ -198,4 +220,42 @@ fn test_selection_gesture_terminal_freed_first() {
 	g.reset()
 	g.free()
 	g.free()
+}
+
+fn test_gesture_event_from_a_callback_panics() {
+	// The control: the same event applied after the write returned.
+	ok := gesture_case('after')
+	assert ok.exit_code == 0 && ok.output.contains('case finished'), ok.output
+	res := gesture_case('callback')
+	assert res.exit_code != 0, res.output
+	assert res.output.contains('SelectionGesture.event called from a callback'), res.output
+}
+
+// gesture_case runs `run_gesture_case(name)` in a new copy of this test binary.
+fn gesture_case(name string) os.Result {
+	os.setenv(gesture_case_env, name, true)
+	defer {
+		os.unsetenv(gesture_case_env)
+	}
+	return os.exec([os.executable()])
+}
+
+// run_gesture_case applies a press from the terminal's bell callback
+// ('callback'), or after the write returned ('after').
+fn run_gesture_case(name string) ! {
+	mut t := Terminal.new(cols: 20, rows: 2)!
+	t.vt_write_string('hello')
+	mut g := SelectionGesture.new()!
+	mut press := SelectionGestureEvent.new(.press)!
+	press.set_ref(sel_grid_ref(t, 0, 0)!)!
+	press.set_position(SurfacePosition{2, 8})!
+	if name == 'callback' {
+		t.on_bell(fn [mut g, press] (mut tt Terminal) {
+			_ := g.event(tt, press)
+		})
+	}
+	t.vt_write_string('\x07')
+	if name == 'after' {
+		_ := g.event(t, press)
+	}
 }

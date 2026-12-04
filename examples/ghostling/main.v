@@ -13,6 +13,7 @@ import gg
 import io
 import math
 import os
+import strconv
 import time
 import libghostty.host
 import libghostty.host.system_clipboard { SystemClipboard }
@@ -358,7 +359,14 @@ fn main() {
 			}
 			'--font-size' {
 				i++
-				font_pt = (args[i] or { '' }).f64()
+				value := args[i] or { '' }
+				// atof64, not .f64(): `12pt` is no number (f64() reads 12). The
+				// comparison also refuses NaN and infinity.
+				font_pt = strconv.atof64(value) or { 0 }
+				if !(font_pt > 0 && font_pt < 1000) {
+					eprintln('ghostling: --font-size needs a number of points between 0 and 1000, not "${value}"')
+					exit(2)
+				}
 			}
 			'-h', '--help' {
 				println('usage: ghostling [--font PATH] [--font-size POINTS] [--verbose] [--smoke]\n' +

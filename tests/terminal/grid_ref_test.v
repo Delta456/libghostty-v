@@ -2,6 +2,12 @@ module main
 
 import libghostty { CellsView, ColorRGB, GridRef, StyleColor, Terminal }
 
+// TrackErrors collects what went wrong in a callback, through a reference.
+struct TrackErrors {
+mut:
+	msgs []string
+}
+
 fn test_grid_ref_hyperlink_uri_and_point_from_grid_ref() {
 	mut t := Terminal.new(cols: 10, rows: 3)!
 	defer { t.free() }
@@ -265,4 +271,27 @@ fn test_grid_ref_screen_and_viewport_points() {
 	v := t.grid_ref(libghostty.point_viewport(4, 0))!
 	assert v.cell()!.codepoint()! == `8`
 	assert t.point_from_grid_ref(v, .active)! == libghostty.point_active(4, 0)
+}
+
+fn test_track_grid_ref_from_a_callback_works() {
+	// Tracking only registers a pin with the terminal, which libghostty
+	// allows while a callback runs.
+	mut log := &TrackErrors{}
+	mut t := Terminal.new(
+		cols:    10
+		rows:    2
+		on_bell: fn [mut log] (mut t Terminal) {
+			mut r := t.track_grid_ref(libghostty.point_active(0, 0)) or {
+				log.msgs << err.msg()
+				return
+			}
+			if !r.has_value() {
+				log.msgs << 'no value'
+			}
+			r.free()
+		}
+	)!
+	defer { t.free() }
+	t.vt_write_string('x\x07')
+	assert log.msgs == []string{}
 }

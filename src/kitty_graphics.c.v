@@ -308,6 +308,9 @@ pub fn (kg KittyGraphics) generation() !u64 {
 // call; the `KittyGraphics` handle itself stays valid.
 pub fn (kg KittyGraphics) animation_tick(now_ms u64) ?u64 {
 	mut next := u64(0)
+	// terminal-guard: none needed; the tick only updates animation fields
+	// and generations in place (graphics_storage.zig animationTick), so it
+	// is safe from a callback, and KittyGraphics holds no Terminal to check.
 	r := C.ghostty_kitty_graphics_animation_tick(kg.ptr, now_ms, &next)
 	if !present(r, @METHOD) {
 		return none

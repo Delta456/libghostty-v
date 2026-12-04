@@ -174,7 +174,7 @@ pub fn (mut ri RowIterator) next_dirty() ?u16 {
 // function; prefer the typed getters for normal use.
 //
 // Each element of `values` must point to a variable whose type matches the C
-// output type documented on `RowData` for the matching key.
+// output type documented on `RenderRowData` for the matching key.
 //
 // ```v
 // mut dirty := false
@@ -253,6 +253,7 @@ pub fn (ri &RowIterator) selection() ?RowSelection {
 // The cells instance can be reused across rows. RenderCell data is only valid
 // until the next `RenderState.update`.
 pub fn (ri &RowIterator) cells(mut rc RowCells) ! {
+	rc.fills++
 	ri.get(.cells, &rc.ptr)!
 }
 

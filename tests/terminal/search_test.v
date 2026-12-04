@@ -2,6 +2,12 @@ module main
 
 import libghostty { Formatter, GridRef, Point, Search, SearchData, SearchStatus, Terminal }
 
+// SelectErrors collects the errors a callback saw, through a reference.
+struct SelectErrors {
+mut:
+	msgs []string
+}
+
 fn search_point_of(t &Terminal, r GridRef) !Point {
 	return t.point_from_grid_ref(r, .active)!
 }
@@ -132,4 +138,21 @@ fn test_search_select_no_matches() {
 	}
 	assert !ok
 	assert s.matches()!.len == 0
+}
+
+fn test_select_from_a_callback_fails() {
+	mut log := &SelectErrors{}
+	mut t := Terminal.new(cols: 20, rows: 3)!
+	defer { t.free() }
+	t.vt_write_string('needle\r\n')
+	mut s := Search.new(t, needle: 'needle')!
+	defer { s.free() }
+	t.on_bell(fn [mut s, mut log] (mut _ Terminal) {
+		s.select_next() or { log.msgs << err.msg() }
+		s.select_prev() or { log.msgs << err.msg() }
+	})
+	t.vt_write_string('\x07')
+	assert log.msgs.len == 2
+	assert log.msgs.all(it.contains('called from a callback')), log.msgs.str()
+	s.select_next()! // fine once the write returned
 }

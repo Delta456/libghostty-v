@@ -19,7 +19,7 @@ pub:
 	// foreground. Reverse video (`style.inverse()`) is not applied.
 	fg ColorRGB
 	// bg is the cell's own background color, or none for the default
-	// background (`Colors.background`).
+	// background (`RenderColors.background`).
 	bg ?ColorRGB
 	// selected reports whether the cell is inside the terminal selection.
 	selected bool
@@ -41,7 +41,10 @@ pub:
 // iteration can be active per render state at a time, and a `RenderRow` is
 // usable only while it is the current row: its methods return an error once
 // the loop has moved on (so collect what you need from a row before the next
-// one, rather than keeping rows in an array).
+// one, rather than keeping rows in an array). The same holds for the
+// iterations themselves: a `Rows` or `Cells` iteration panics when it is
+// advanced after an `update`, a new `rows()`, or (for cells) the next row or
+// another `cells()` or `text()` call has taken over its C iterator.
 // For zero-allocation renderers there is the lower-level `RowIterator` /
 // `RowCells` API (see `RowIterator.new`).
 
@@ -52,11 +55,20 @@ mut:
 	it     &RowIterator = unsafe { nil }
 	rc     &RowCells    = unsafe { nil }
 	colors RenderColors
+	// move is the iterator's move count after this iteration last used it.
+	move u64
 }
 
 // next advances to the next row; `for row in rs.rows()! { /* … */ }` calls it.
+// It panics when the render state was updated, or `rows()` called again,
+// since this iteration started: the rows it would yield are gone.
 pub fn (mut r Rows) next() ?RenderRow {
-	if !r.it.next() {
+	if r.it.moves != r.move {
+		panic('libghostty: Rows.next: the render state was updated or iterated again since this iteration started; call rows() again')
+	}
+	more := r.it.next()
+	r.move = r.it.moves
+	if !more {
 		return none
 	}
 	return RenderRow{
@@ -91,8 +103,11 @@ pub fn (r RenderRow) cells() !Cells {
 	mut rc := unsafe { r.rc }
 	r.it.cells(mut rc)!
 	return Cells{
+		it:     r.it
 		rc:     r.rc
 		colors: r.colors
+		move:   r.move
+		fill:   rc.fills
 	}
 }
 
@@ -121,16 +136,27 @@ fn (r RenderRow) check_current(context string) ! {
 }
 
 // Cells iterates the cells of a row, left to right. Get one with
-// `Row.cells()`.
+// `RenderRow.cells()`.
 pub struct Cells {
 mut:
-	rc     &RowCells = unsafe { nil }
+	it     &RowIterator = unsafe { nil }
+	rc     &RowCells    = unsafe { nil }
 	colors RenderColors
 	x      int
+	// move and fill are the row iterator's move count and the cells handle's
+	// fill count when this iteration started.
+	move u64
+	fill u64
 }
 
 // next advances to the next cell; `for cell in row.cells()! { /* … */ }` calls it.
+// It panics once its row is no longer current, or `cells()` or `text()` was
+// called again: the shared C iterator would answer for another row, or start
+// this one over.
 pub fn (mut c Cells) next() ?RenderCell {
+	if c.it.moves != c.move || c.rc.fills != c.fill {
+		panic("libghostty: Cells.next: the row is no longer current, or cells() or text() was called again; finish a row's cells before moving on")
+	}
 	if !c.rc.next() {
 		return none
 	}
@@ -160,5 +186,6 @@ pub fn (mut rs RenderState) rows() !Rows {
 		it:     rs.iter_rows
 		rc:     rs.iter_cells
 		colors: rs.colors()!
+		move:   it.moves
 	}
 }

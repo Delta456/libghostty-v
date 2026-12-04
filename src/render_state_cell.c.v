@@ -93,6 +93,9 @@ mut:
 	// allocator keeps a custom allocator reachable by the V GC: libghostty
 	// stores the pointer without copying it and uses it until free().
 	allocator &C.GhosttyAllocator = unsafe { nil }
+	// fills counts how often `RowIterator.cells` refilled it, so a `Cells`
+	// iteration can tell that another one took it over.
+	fills u64
 }
 
 // RowCells.new creates a new row cells instance. It is empty

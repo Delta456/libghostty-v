@@ -118,7 +118,6 @@ fn (mut s Session) resize(cols u16, rows u16, cell_w int, cell_h int) ! {
 	s.pty.resize(cols, rows, u16(int(cols) * cell_w), u16(int(rows) * cell_h))!
 }
 
-// write sends input to the program, scrolling back to the live screen first
 // configure sets the terminal's cell size and colors.
 fn (mut s Session) configure() ! {
 	// The terminal options carry no cell pixel size, so resize once to set it.
@@ -127,6 +126,7 @@ fn (mut s Session) configure() ! {
 	s.term.set_color_foreground(libghostty.ColorRGB{ r: 0xd8, g: 0xd8, b: 0xd8 })!
 }
 
+// write sends input to the program, scrolling back to the live screen first,
 // like most terminals do on typing.
 fn (mut s Session) write(data []u8) {
 	if data.len == 0 {

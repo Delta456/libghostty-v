@@ -105,6 +105,9 @@ mut:
 	// allocator is kept so the GC can't reclaim a custom allocator while
 	// libghostty still uses it (allocator.h: the library does not copy it).
 	allocator &C.GhosttyAllocator = unsafe { nil }
+	// term is the terminal the search was created for: selecting a match
+	// changes it, which must not happen from one of its callbacks.
+	term &Terminal = unsafe { nil }
 }
 
 // Search.new creates a search bound to `t`. It is idle until a needle is
@@ -113,6 +116,7 @@ mut:
 pub fn Search.new(t &Terminal, cfg SearchConfig) !&Search {
 	mut s := &Search{
 		allocator: cfg.allocator
+		term:      t
 	}
 	check(C.ghostty_search_new(cfg.allocator, &s.ptr, t.ptr))!
 	s.apply_config(cfg) or {
@@ -161,15 +165,19 @@ pub fn (mut s Search) run() ! {
 
 // select_next updates the search from the terminal, then selects the next
 // match toward older content, wrapping from the oldest back to the newest.
-// Fails with `.no_value` when there are no matches.
+// Fails with `.no_value` when there are no matches, and with an error when
+// called from a callback of the terminal or a writer reading it.
 pub fn (mut s Search) select_next() ! {
+	s.check_idle(@METHOD)!
 	check(C.ghostty_search_select_next(s.ptr))!
 }
 
 // select_prev updates the search from the terminal, then selects the
 // previous match toward newer content, wrapping from the newest back to
-// the oldest. Fails with `.no_value` when there are no matches.
+// the oldest. Fails with `.no_value` when there are no matches, and with an
+// error when called from a callback of the terminal or a writer reading it.
 pub fn (mut s Search) select_prev() ! {
+	s.check_idle(@METHOD)!
 	check(C.ghostty_search_select_prev(s.ptr))!
 }
 
@@ -313,6 +321,14 @@ fn (s &Search) selections(data SearchData) ![]Selection {
 	}
 	return GhosttyError{
 		result: .out_of_space
+	}
+}
+
+// check_idle fails while a callback of the search's terminal is running:
+// selecting a match changes the terminal's selection and viewport.
+fn (s &Search) check_idle(call string) ! {
+	if !isnil(s.term) {
+		s.term.check_idle(call)!
 	}
 }
 

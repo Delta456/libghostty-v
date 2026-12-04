@@ -1,6 +1,25 @@
 module main
 
+import os
 import libghostty { ColorRGB, RenderRow, RenderState, Terminal }
+
+const stale_case_env = 'LIBGHOSTTY_V_STALE_CASE'
+
+// testsuite_begin runs one stale-iteration case instead of the tests when
+// the test binary is started again by `stale_case`: the case panics, which
+// a test can only see from outside.
+fn testsuite_begin() {
+	name := os.getenv(stale_case_env)
+	if name == '' {
+		return
+	}
+	run_stale_case(name) or {
+		eprintln('case failed: ${err}')
+		exit(3)
+	}
+	println('case finished')
+	exit(0)
+}
 
 fn setup(input string) !(&Terminal, &RenderState) {
 	mut t := Terminal.new(cols: 10, rows: 3)!
@@ -140,4 +159,93 @@ fn test_a_row_is_usable_only_while_current() {
 		texts << row.text()!
 	}
 	assert texts == ['aaa', 'bbb', 'ccc']
+}
+
+fn test_row_is_retired_by_an_update() {
+	// A row kept across an update must not answer from the replaced snapshot.
+	mut t, mut rs := setup('first row')!
+	defer {
+		rs.free()
+		t.free()
+	}
+	mut rows := rs.rows()!
+	row := rows.next() or { panic('no row') }
+	assert row.text()! == 'first row'
+	t.vt_write_string('\x1b[H\x1b[2Ksecond')
+	rs.update(t)!
+	row.text() or {
+		assert err.msg().contains('no longer current'), err.msg()
+		return
+	}
+	assert false, 'a row answered after the update'
+}
+
+fn test_a_stale_iteration_panics() {
+	// The control: a cells iteration used right away reads its row.
+	fresh := stale_case('fresh')
+	assert fresh.exit_code == 0, fresh.output
+	assert fresh.output.contains('cells: aaa'), fresh.output
+	for name, want in {
+		'next_row':          'Cells.next: the row is no longer current'
+		'cells_again':       'Cells.next: the row is no longer current'
+		'text_again':        'Cells.next: the row is no longer current'
+		'update':            'Cells.next: the row is no longer current'
+		'rows_after_update': 'Rows.next: the render state was updated'
+		'rows_again':        'Rows.next: the render state was updated'
+	} {
+		res := stale_case(name)
+		assert res.exit_code != 0 && res.output.contains(want), '${name}: ${res.output}'
+		assert !res.output.contains('cells: '), '${name} read stale cells: ${res.output}'
+	}
+}
+
+// stale_case runs `run_stale_case(name)` in a new copy of this test binary.
+fn stale_case(name string) os.Result {
+	os.setenv(stale_case_env, name, true)
+	defer {
+		os.unsetenv(stale_case_env)
+	}
+	return os.exec([os.executable()])
+}
+
+// run_stale_case keeps a `Cells` or `Rows` iteration past what retires it,
+// then advances it. Only 'fresh' leaves it valid.
+fn run_stale_case(name string) ! {
+	mut t, mut rs := setup('aaa\r\nbbb')!
+	mut rows := rs.rows()!
+	r0 := rows.next() or { return error('no row') }
+	mut c0 := r0.cells()!
+	match name {
+		'fresh' {}
+		'next_row' {
+			if _ := rows.next() {}
+		}
+		'cells_again' {
+			_ := r0.cells()!
+		}
+		'text_again' {
+			_ := r0.text()!
+		}
+		'update' {
+			rs.update(t)!
+		}
+		'rows_after_update' {
+			rs.update(t)!
+			if _ := rows.next() {}
+			return error('Rows.next did not panic')
+		}
+		'rows_again' {
+			_ := rs.rows()!
+			if _ := rows.next() {}
+			return error('Rows.next did not panic')
+		}
+		else {
+			return error('unknown case ${name}')
+		}
+	}
+	mut text := ''
+	for c in c0 {
+		text += c.text
+	}
+	println('cells: ${text}')
 }

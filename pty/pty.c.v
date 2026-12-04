@@ -124,19 +124,32 @@ pub fn (p &Pty) fd() int {
 
 // wait_readable waits up to `timeout_ms` milliseconds (-1 = forever) for
 // output and reports whether there is any to read (or the child hung up).
-// Queued input is sent while it waits.
+// Queued input is sent while it waits. Any negative timeout waits forever,
+// and so does one longer than about 34 years; signals don't
+// lengthen the wait.
 pub fn (mut p Pty) wait_readable(timeout_ms int) !bool {
 	p.check_open()!
-	deadline := time.now().add(timeout_ms * time.millisecond)
+	forever := timeout_ms < 0 || timeout_ms > max_wait_ms
+	// A monotonic clock, so a change of the system time can't stretch or cut
+	// the wait.
+	deadline := if forever { i64(0) } else { i64(time.sys_mono_now()) + timeout_ms * 1_000_000 }
 	for {
-		mut left := -1 // forever
-		if timeout_ms >= 0 {
-			left = int((deadline - time.now()).milliseconds())
-			if left < 0 {
-				left = 0
+		mut left := i64(-1) // forever
+		if !forever {
+			left = (deadline - i64(time.sys_mono_now()) + 999_999) / 1_000_000
+			// poll takes an i32: wait in parts of at most that.
+			left = if left < 0 {
+				0
+			} else if left > max_i32 {
+				i64(max_i32)
+			} else {
+				left
 			}
 		}
 		r := C.libghostty_v_pty_poll(p.fd, i32(left), i32(p.queue.len > 0))
+		if r == -C.EINTR {
+			continue // wait again for the time that is left
+		}
 		if r < 0 {
 			return errno_error('poll', r)
 		}
@@ -147,7 +160,7 @@ pub fn (mut p Pty) wait_readable(timeout_ms int) !bool {
 		if r & 1 != 0 {
 			return true
 		}
-		if r == 0 {
+		if r == 0 && (forever || i64(time.sys_mono_now()) >= deadline) {
 			return false // timed out
 		}
 	}
@@ -320,6 +333,10 @@ fn (p &Pty) check_open() ! {
 
 // free_grace_ms is how long `free` waits after SIGHUP before SIGKILL.
 const free_grace_ms = 500
+
+// max_wait_ms is the longest finite wait (2^40 ms, about 34 years): its
+// deadline in nanoseconds still fits an i64.
+const max_wait_ms = i64(1) << 40
 
 fn errno_error(op string, code i32) IError {
 	return error('libghostty.pty: ${op}: ${unsafe { cstring_to_vstring(C.strerror(-code)) }}')

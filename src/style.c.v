@@ -56,18 +56,25 @@ pub enum Underline as i32 {
 
 // style_flag_bold is the `Style` flag bit for bold.
 pub const style_flag_bold = u16(1 << 0)
+
 // style_flag_italic is the `Style` flag bit for italic.
 pub const style_flag_italic = u16(1 << 1)
+
 // style_flag_faint is the `Style` flag bit for faint.
 pub const style_flag_faint = u16(1 << 2)
+
 // style_flag_blink is the `Style` flag bit for blink.
 pub const style_flag_blink = u16(1 << 3)
+
 // style_flag_inverse is the `Style` flag bit for inverse.
 pub const style_flag_inverse = u16(1 << 4)
+
 // style_flag_invisible is the `Style` flag bit for invisible.
 pub const style_flag_invisible = u16(1 << 5)
+
 // style_flag_strikethrough is the `Style` flag bit for strikethrough.
 pub const style_flag_strikethrough = u16(1 << 6)
+
 // style_flag_overline is the `Style` flag bit for overline.
 pub const style_flag_overline = u16(1 << 7)
 

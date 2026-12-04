@@ -17,8 +17,9 @@ import time
 import libghostty { ColorRGB, RenderColors, RenderRow, RenderState, Style, Terminal, Underline }
 import libghostty.pty { Pty }
 
-// demo_script is the session recorded when no command is given.
-const demo_script = $embed_file('demo.sh').to_string()
+// demo_flag makes `record` play the demo (`play_demo`) instead of recording:
+// with no command, it records itself started with this flag.
+const demo_flag = '--play-demo'
 
 // stop is set by Ctrl+C: recording ends and what was captured is saved.
 // (Signal handlers can't capture variables, so it lives in a constant.)
@@ -60,8 +61,12 @@ mut:
 }
 
 fn main() {
+	if os.args[1..] == [demo_flag] {
+		play_demo()
+		return
+	}
 	out, args := parse_args(os.args[1..])
-	argv := if args.len > 0 { args } else { ['bash', '-c', demo_script] }
+	argv := if args.len > 0 { args } else { [os.executable(), demo_flag] }
 	what := if args.len > 0 { args.join(' ') } else { 'the built-in demo (about 12 s)' }
 	eprintln('record: recording ${what} into ${out}; it runs by itself and stops when it exits (Ctrl+C stops early and saves)')
 

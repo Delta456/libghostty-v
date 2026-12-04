@@ -8,7 +8,7 @@ module libghostty
 // the default):
 //   1. pkg-config package `libghostty-vt-static` (set PKG_CONFIG_PATH to a
 //      libghostty-vt install's lib/pkgconfig to pick a specific build), else
-//   2. the copy built inside this module by `scripts/build_libghostty.sh`
+//   2. the copy built inside this module by `scripts/build_libghostty.vsh`
 //      (`<module>/build/ghostty-vt`).
 //
 // `-d ghostty_dynamic` links the shared library from pkg-config package

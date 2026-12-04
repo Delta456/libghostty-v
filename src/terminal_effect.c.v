@@ -9,8 +9,8 @@ module libghostty
 // calling the closure, so callback arguments may be retained freely.
 //
 // Effects run synchronously inside `vt_write` / `vt_write_until` (and for
-// some, `reset` / `resize`). They must not call `vt_write` or
-// `vt_write_until` on the same terminal; reading terminal state is fine.
+// some, `paste`, `reset` / `resize`). Reading terminal state from them is
+// fine; changing the terminal is not (see `Terminal`).
 
 @[typedef]
 struct C.GhosttyTerminalUnknownStringSequence {
@@ -582,8 +582,14 @@ pub fn (mut t Terminal) on_window_resize(f ?WindowResizeFn) {
 	t.set_effect(.resize_window, f != none, voidptr(window_resize_trampoline))
 }
 
-// set_effect registers `trampoline` for `opt`, or clears it. Setting a
-// callback option cannot fail for a valid terminal.
+// set_effect registers `trampoline` for `opt`, or clears it. libghostty
+// accepts every callback option of a live terminal; the only failure is a
+// call from one of the terminal's callbacks (or a writer reading it), where
+// the terminal must not change. Such a call is kept in `pending_effects` and
+// applied when the running call returns (`apply_pending_effects`). Until
+// then a trampoline libghostty already calls sees the new `cb_*` value: a
+// cleared callback stops at once and a replacing one runs at once, while a
+// callback whose option had none starts once the running call returns.
 //
 // The userdata pointer is (re)installed with every registration: terminals
 // not built by `Terminal.new` (e.g. decoded from a snapshot) have none, and
@@ -592,10 +598,29 @@ fn (t &Terminal) set_effect(opt TerminalOption, enabled bool, trampoline voidptr
 	if isnil(t.ptr) {
 		return
 	}
-	if enabled {
-		t.set_opt(.userdata, voidptr(t)) or {}
+	mut m := unsafe { t }
+	if t.busy != '' || t.reading != '' {
+		m.pending_effects = m.pending_effects.filter(it.opt != opt)
+		m.pending_effects << PendingEffect{opt, enabled, trampoline}
+		return
 	}
-	t.set_opt(opt, if enabled { trampoline } else { unsafe { nil } }) or {}
+	if enabled {
+		t.set_opt(.userdata, voidptr(t)) or { panic(err) }
+	}
+	t.set_opt(opt, if enabled { trampoline } else { unsafe { nil } }) or { panic(err) }
+}
+
+// apply_pending_effects applies the registrations made while a callback or
+// writer was running, once the terminal is idle again.
+fn (mut t Terminal) apply_pending_effects() {
+	if t.pending_effects.len == 0 || t.busy != '' || t.reading != '' {
+		return
+	}
+	pending := t.pending_effects
+	t.pending_effects = []PendingEffect{}
+	for p in pending {
+		t.set_effect(p.opt, p.enabled, p.trampoline)
+	}
 }
 
 // effect_string keeps `data` alive in the terminal (libghostty reads the
@@ -603,6 +628,13 @@ fn (t &Terminal) set_effect(opt TerminalOption, enabled bool, trampoline voidptr
 fn (mut t Terminal) effect_string(data []u8) C.GhosttyString {
 	t.effect_buf = data.clone()
 	return gbytes(t.effect_buf)
+}
+
+// PendingEffect is a registration made from a callback, applied afterwards.
+struct PendingEffect {
+	opt        TerminalOption
+	enabled    bool
+	trampoline voidptr
 }
 
 // UnknownSequenceTag mirrors `GhosttyTerminalUnknownSequenceTag`.

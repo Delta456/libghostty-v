@@ -47,11 +47,11 @@ Three optional modules sit next to `src/`, as folders V finds as submodules:
 | Module | Folder | Contents |
 | --- | --- | --- |
 | `libghostty.pty` | `pty/` | pseudo-terminal process helper (C helper in `pty/pty_helper.h` does fork/exec); imports nothing |
-| `libghostty.host` | `host/` | opt-in host hooks backed by V's stdlib (stbi, crypto.rand, log) |
+| `libghostty.host` | `host/` | opt-in host hooks backed by V's stdlib (crypto.rand, log) and a PNG-only build of V's stb_image with a capped allocator (`host/png_decoder.c`) |
 | `libghostty.host.system_clipboard` | `host/system_clipboard/` | OSC 52 / 5522 ↔ system clipboard (V `clipboard`, X11 on Linux), pluggable `Backend` |
 
 `libghostty` never imports them, so programs that don't use them don't link
-X11 or stbi. Their tests must not touch the real system clipboard
+X11 or a PNG decoder. Their tests must not touch the real system clipboard
 (use a fake `Backend`) and must not open windows. V doesn't find submodules
 inside `src/`, so new optional modules also go next to it.
 

@@ -186,7 +186,7 @@ mut:
 
 // mime_write_refused is the error when a MIME writer accepts fewer bytes than
 // it was given.
-const mime_write_refused = 'ghostty: MIME writer refused write'
+const mime_write_refused = 'libghostty: MIME writer refused write'
 
 fn mime_reader_trampoline(userdata voidptr, mime C.GhosttyString, writer C.GhosttyWriter) bool {
 	mut ctx := unsafe { &MIMEReaderCtx(userdata) }

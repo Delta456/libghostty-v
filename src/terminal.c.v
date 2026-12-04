@@ -226,7 +226,7 @@ pub:
 }
 
 // ModeConfig pairs a terminal mode with a value
-// (`GhosttyTerminalModeConfig`). Used for `Config.mode_defaults`.
+// (`GhosttyTerminalModeConfig`). Used for `TerminalConfig.mode_defaults`.
 pub struct ModeConfig {
 pub:
 	mode  Mode
@@ -345,8 +345,17 @@ pub fn ChecksumFlags.empty() ChecksumFlags {
 // A Terminal is stateful, not thread-safe, and not reentrant: serialize
 // every call that touches it, including calls on objects derived from it
 // (formatters, render states, grid refs, …). Effect callbacks run
-// synchronously during terminal operations and must not call `vt_write` or
-// `vt_write_until` on the same terminal. Call `free()` when done.
+// synchronously during terminal operations, and so does the writer that
+// `Formatter.format`, `snapshot_encode` or `continuation_write` streams
+// into. They may read the terminal but not change it: writing, pasting,
+// resetting, resizing and freeing panic there, and setters, scrolling,
+// `compress`, render state updates, search selection and
+// `SnapshotDecoder.next` fail (a selection gesture event panics, as it
+// cannot return an error).
+// Do such work after the call returns. A callback replaced or cleared there
+// (`on_*`) changes at once, even for the rest of the running call; one
+// registered where none was starts once it returns.
+// Call `free()` when done.
 //
 // Always use the `&Terminal` returned by the constructor and never copy the
 // struct by value (`c := *t`): a copy shares the C handle, so freeing both is
@@ -386,6 +395,9 @@ mut:
 	// effect_buf keeps the last enquiry/xtversion reply alive after the
 	// callback returns, as libghostty reads it afterwards.
 	effect_buf []u8
+	// pending_effects are `on_*` registrations made from a callback, applied
+	// when the call returns (see `set_effect`).
+	pending_effects []PendingEffect
 }
 
 // Terminal.new creates a terminal of `cols`×`rows` cells and applies the
@@ -407,7 +419,9 @@ pub fn Terminal.new(cfg TerminalConfig) !&Terminal {
 	return t
 }
 
-// free releases the terminal. It is safe to call more than once.
+// free releases the terminal. It is safe to call more than once. It panics
+// when called from one of the terminal's callbacks or writers, or from the
+// reader of a `SnapshotDecoder` restoring it.
 pub fn (mut t Terminal) free() {
 	if t.busy != '' || t.reading != '' {
 		during := if t.busy != '' { t.busy } else { t.reading }
@@ -418,6 +432,7 @@ pub fn (mut t Terminal) free() {
 		t.ptr = unsafe { nil }
 	}
 	t.effect_buf = []u8{}
+	t.pending_effects = []PendingEffect{}
 }
 
 // raw returns the underlying `GhosttyTerminal` handle for direct C calls.
@@ -569,8 +584,10 @@ pub fn (t &Terminal) compression_activity() !u64 {
 }
 
 // compress performs caller-driven scrollback compression, typically while
-// the terminal is idle. Calls must be serialized with all other access.
+// the terminal is idle. Calls must be serialized with all other access; it
+// fails when called from one of the terminal's callbacks.
 pub fn (mut t Terminal) compress(mode CompressionMode) !CompressionResult {
+	t.check_idle(@METHOD)!
 	mut r := i32(0)
 	check(C.ghostty_terminal_compress(t.ptr, i32(mode), &r))!
 	return unsafe { CompressionResult(r) }
@@ -646,11 +663,12 @@ fn (mut t Terminal) scroll_viewport(sv C.GhosttyTerminalScrollViewport) ! {
 	check(C.ghostty_terminal_scroll_viewport(t.ptr, sv))!
 }
 
-// check_idle fails when a callback of this terminal is running: changing the
-// terminal while libghostty is in the middle of processing is not supported.
+// check_idle fails when a callback of this terminal is running, or a V writer
+// that a call streams the terminal into: changing the terminal while
+// libghostty is in the middle of processing or reading it is not supported.
 fn (t &Terminal) check_idle(call string) ! {
 	if t.busy != '' {
-		return error('libghostty: ${call} called from a callback of the same terminal (during ${t.busy}); do it after the call returns')
+		return error('libghostty: ${call} called from a callback of the same terminal (or a reader restoring it) during ${t.busy}; do it after the call returns')
 	}
 	if t.reading != '' {
 		return error('libghostty: ${call} called from the writer of ${t.reading} on the same terminal; do it after the call returns')
@@ -658,24 +676,27 @@ fn (t &Terminal) check_idle(call string) ! {
 }
 
 // while_reading runs `f` (a call streaming the terminal into a V writer) with
-// the terminal marked as being read, so the writer can't change it.
+// the terminal marked as being read, so the writer can't change it. Effects
+// registered meanwhile are applied when it ends.
 fn (t &Terminal) while_reading(call string, f fn () !) ! {
 	mut m := unsafe { t }
 	prev := m.reading
 	m.reading = call
 	defer {
 		m.reading = prev
+		m.apply_pending_effects()
 	}
 	f()!
 }
 
-// enter marks the terminal busy for a call that can fire callbacks, and
-// panics if a callback of this terminal is already running: libghostty
+// enter marks the terminal busy for a call that can fire callbacks (or, for
+// `SnapshotDecoder.next`, run the reader restoring it), and panics if such a
+// call of this terminal is already running: libghostty
 // does not support re-entering a terminal from its own callbacks (it would
 // corrupt the terminal), and does not check for it.
 fn (mut t Terminal) enter(call string) {
 	if t.busy != '' {
-		panic('libghostty: ${call} called from a callback of the same terminal (during ${t.busy}); defer the work until the call returns')
+		panic('libghostty: ${call} called from a callback of the same terminal (or a reader restoring it) during ${t.busy}; defer the work until the call returns')
 	}
 	if t.reading != '' {
 		panic('libghostty: ${call} called from the writer of ${t.reading} on the same terminal; do it after the call returns')
@@ -685,6 +706,7 @@ fn (mut t Terminal) enter(call string) {
 
 fn (mut t Terminal) leave() {
 	t.busy = ''
+	t.apply_pending_effects()
 }
 
 enum ScrollViewportTag as i32 {

@@ -7,7 +7,7 @@ import io
 // A continuation is the exact byte suffix needed to reconstruct unfinished
 // VT parser or UTF-8 decoder state in an equivalent terminal. It is empty at
 // ground. Tracking must be enabled (`continuation_max_bytes` in
-// `Config`, or `set_continuation_max_bytes`) before the input that
+// `TerminalConfig`, or `set_continuation_max_bytes`) before the input that
 // left the stream unfinished; otherwise these return `.invalid_value`.
 
 // continuation returns a V-owned copy of the terminal's VT continuation

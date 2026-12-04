@@ -1,6 +1,7 @@
 module main
 
 import io
+import os
 import libghostty { Boundary, Formatter, Mode, ModeConfig, Terminal, WriteStop }
 
 struct ModeCase {
@@ -15,6 +16,43 @@ struct ModeSeqCase {
 	set_seq     string
 	reset_seq   string
 	default_val bool
+}
+
+// CallErrors collects the errors a callback saw, through a reference.
+struct CallErrors {
+mut:
+	msgs []string
+}
+
+const free_case_env = 'LIBGHOSTTY_V_FREE_CASE'
+
+// FreeingWriter frees `t` while a formatter writes to it.
+struct FreeingWriter {
+mut:
+	t &Terminal
+}
+
+// write implements `io.Writer`.
+fn (mut w FreeingWriter) write(buf []u8) !int {
+	mut t := w.t
+	t.free()
+	return buf.len
+}
+
+// testsuite_begin runs one free-while-busy case instead of the tests when
+// the test binary is started again by `free_case`: the case panics, which a
+// test can only see from outside.
+fn testsuite_begin() {
+	name := os.getenv(free_case_env)
+	if name == '' {
+		return
+	}
+	run_free_case(name) or {
+		eprintln('case failed: ${err}')
+		exit(3)
+	}
+	println('case finished')
+	exit(0)
 }
 
 // Ported from go-libghostty terminal_test.go, terminal_example_test.go and
@@ -366,4 +404,72 @@ fn test_free_idempotent() {
 	t.free()
 	t.free()
 	assert isnil(t.raw())
+}
+
+fn test_compress_from_a_callback_fails() {
+	mut log := &CallErrors{}
+	mut t := Terminal.new(
+		cols:    10
+		rows:    2
+		on_bell: fn [mut log] (mut t Terminal) {
+			t.compress(.full) or { log.msgs << err.msg() }
+		}
+	)!
+	defer { t.free() }
+	t.vt_write_string('\x07')
+	assert log.msgs.len == 1
+	assert log.msgs[0].contains('called from a callback'), log.msgs[0]
+	t.compress(.full)! // fine once the write returned
+}
+
+fn test_free_while_busy_panics() {
+	// The control: freeing once the write returned is fine.
+	after := free_case('after')
+	assert after.exit_code == 0 && after.output.contains('case finished'), after.output
+	for name, during in {
+		'callback': 'Terminal.vt_write'
+		'writer':   'Formatter.format'
+	} {
+		res := free_case(name)
+		assert res.exit_code != 0, '${name}: ${res.output}'
+		assert res.output.contains('Terminal.free called while ${during}'), '${name}: ${res.output}'
+	}
+}
+
+// free_case runs `run_free_case(name)` in a new copy of this test binary.
+fn free_case(name string) os.Result {
+	os.setenv(free_case_env, name, true)
+	defer {
+		os.unsetenv(free_case_env)
+	}
+	return os.exec([os.executable()])
+}
+
+// run_free_case frees a terminal from its bell callback ('callback'), from a
+// formatter's writer ('writer'), or after a write returned ('after').
+fn run_free_case(name string) ! {
+	mut t := Terminal.new(cols: 10, rows: 2)!
+	match name {
+		'callback' {
+			t.on_bell(fn (mut tt Terminal) {
+				tt.free()
+			})
+			t.vt_write_string('\x07')
+		}
+		'writer' {
+			t.vt_write_string('hi')
+			mut f := Formatter.new(t)!
+			mut w := FreeingWriter{
+				t: t
+			}
+			f.format(mut w)!
+		}
+		'after' {
+			t.vt_write_string('\x07')
+			t.free()
+		}
+		else {
+			return error('unknown case ${name}')
+		}
+	}
 }

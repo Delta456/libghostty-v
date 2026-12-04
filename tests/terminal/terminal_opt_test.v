@@ -1,6 +1,6 @@
 module main
 
-import libghostty { ClipboardContent, ClipboardRead, ClipboardReadReply, ClipboardWrite, ClipboardWriteReply, ColorRGB, ColorScheme, CursorStyle, DesktopNotification, DeviceAttributes, ModeConfig, Palette, ProgramStatus, ProgressReport, ProgressState, SemanticPrompt, SizeReportSize, Terminal, TerminalConfig, UnknownSequence, WindowResize }
+import libghostty { ClipboardContent, ClipboardRead, ClipboardReadReply, ClipboardWrite, ClipboardWriteReply, ColorRGB, ColorScheme, CursorStyle, DesktopNotification, DeviceAttributes, ModeConfig, Palette, ProgramStatus, ProgressReport, ProgressState, RenderState, SemanticPrompt, SizeReportSize, Terminal, TerminalConfig, UnknownSequence, WindowResize }
 
 // Ported from go-libghostty terminal_opt_test.go (option setters and
 // effects). Render-state captures inside callbacks are omitted (other scope).
@@ -74,13 +74,51 @@ fn test_terminal_set_colors() {
 	assert t.color_cursor() == none
 }
 
+// apc_terminal returns a terminal that stores Kitty images.
+fn apc_terminal() !&Terminal {
+	mut t := Terminal.new(cols: 20, rows: 5)!
+	t.resize(20, 5, 8, 16)!
+	t.set_kitty_image_storage_limit(u64(1024 * 1024))!
+	return t
+}
+
+// kitty_rgb_image sends a 2x2 RGB Kitty image with id `id`. The APC limits
+// count its payload, the 16 base64 characters after `;`.
+fn kitty_rgb_image(mut t Terminal, id int) {
+	t.vt_write_string('\x1b_Ga=t,f=24,s=2,v=2,i=${id},q=2;${'A'.repeat(16)}\x1b\\')
+}
+
+fn has_image(t &Terminal, id u32) bool {
+	kg := t.kitty_graphics() or { return false }
+	_ := kg.image(id) or { return false }
+	return true
+}
+
 fn test_terminal_set_apc_max_bytes() {
-	mut t := Terminal.new(cols: 80, rows: 24)!
+	// A Kitty command longer than the limit isn't buffered whole, so the
+	// image isn't stored; `none` restores the default, which allows it.
+	mut t := apc_terminal()!
 	defer { t.free() }
-	t.set_apc_max_bytes(1024)!
+	t.set_apc_max_bytes(8)!
+	kitty_rgb_image(mut t, 1)
+	assert !has_image(t, 1)
 	t.set_apc_max_bytes(none)!
-	t.set_apc_max_bytes_kitty(512)!
+	kitty_rgb_image(mut t, 2)
+	assert has_image(t, 2)
+}
+
+fn test_terminal_set_apc_max_bytes_kitty() {
+	mut t := apc_terminal()!
+	defer { t.free() }
+	t.set_apc_max_bytes_kitty(8)!
+	kitty_rgb_image(mut t, 1)
+	assert !has_image(t, 1)
+	t.set_apc_max_bytes_kitty(16)!
+	kitty_rgb_image(mut t, 2)
+	assert has_image(t, 2)
 	t.set_apc_max_bytes_kitty(none)!
+	kitty_rgb_image(mut t, 3)
+	assert has_image(t, 3)
 }
 
 fn test_terminal_kitty_clipboard_write_max_bytes() {
@@ -626,14 +664,30 @@ fn test_terminal_set_scrollback_limits() {
 	assert t.scrollback_max_lines() == none
 }
 
+fn test_terminal_default_cursor() {
+	// The defaults are what DECSCUSR reset (CSI 0 q) selects.
+	mut t := Terminal.new(cols: 80, rows: 24)!
+	defer { t.free() }
+	mut rs := RenderState.new()!
+	defer { rs.free() }
+	t.set_default_cursor_style(CursorStyle.bar)!
+	t.set_default_cursor_blink(true)!
+	t.vt_write_string('\x1b[4q\x1b[0q') // steady underline, then reset
+	rs.update(t)!
+	assert rs.cursor_visual_style()! == .bar
+	assert rs.cursor_blinking()!
+	t.set_default_cursor_style(none)!
+	t.set_default_cursor_blink(none)!
+	t.vt_write_string('\x1b[4q\x1b[0q')
+	rs.update(t)!
+	assert rs.cursor_visual_style()! == .block
+	assert !rs.cursor_blinking()!
+}
+
 fn test_terminal_additional_options() {
 	mut t := Terminal.new(cols: 80, rows: 24)!
 	defer { t.free() }
-	t.set_default_cursor_style(CursorStyle.bar)!
-	t.set_default_cursor_blink(true)!
 	t.set_glyph_protocol(true)!
-	t.set_default_cursor_style(none)!
-	t.set_default_cursor_blink(none)!
 }
 
 fn test_terminal_glyph_protocol_opt_in() {

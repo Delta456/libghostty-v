@@ -42,34 +42,49 @@ pub const palette_size = 256
 
 // color_named_black is the palette index of black.
 pub const color_named_black = u8(0)
+
 // color_named_red is the palette index of red.
 pub const color_named_red = u8(1)
+
 // color_named_green is the palette index of green.
 pub const color_named_green = u8(2)
+
 // color_named_yellow is the palette index of yellow.
 pub const color_named_yellow = u8(3)
+
 // color_named_blue is the palette index of blue.
 pub const color_named_blue = u8(4)
+
 // color_named_magenta is the palette index of magenta.
 pub const color_named_magenta = u8(5)
+
 // color_named_cyan is the palette index of cyan.
 pub const color_named_cyan = u8(6)
+
 // color_named_white is the palette index of white.
 pub const color_named_white = u8(7)
+
 // color_named_bright_black is the palette index of bright black.
 pub const color_named_bright_black = u8(8)
+
 // color_named_bright_red is the palette index of bright red.
 pub const color_named_bright_red = u8(9)
+
 // color_named_bright_green is the palette index of bright green.
 pub const color_named_bright_green = u8(10)
+
 // color_named_bright_yellow is the palette index of bright yellow.
 pub const color_named_bright_yellow = u8(11)
+
 // color_named_bright_blue is the palette index of bright blue.
 pub const color_named_bright_blue = u8(12)
+
 // color_named_bright_magenta is the palette index of bright magenta.
 pub const color_named_bright_magenta = u8(13)
+
 // color_named_bright_cyan is the palette index of bright cyan.
 pub const color_named_bright_cyan = u8(14)
+
 // color_named_bright_white is the palette index of bright white.
 pub const color_named_bright_white = u8(15)
 

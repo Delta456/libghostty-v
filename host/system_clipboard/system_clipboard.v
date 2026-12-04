@@ -230,14 +230,10 @@ pub fn (mut b VlibBackend) clear(location libghostty.ClipboardLocation) {
 
 // free implements `Backend`.
 pub fn (mut b VlibBackend) free() {
-	if !isnil(b.standard) {
-		b.standard.destroy()
-		b.standard = unsafe { nil }
-	}
-	if !isnil(b.primary) {
-		b.primary.destroy()
-		b.primary = unsafe { nil }
-	}
+	release_clipboard(mut b.standard)
+	release_clipboard(mut b.primary)
+	b.standard = unsafe { nil }
+	b.primary = unsafe { nil }
 }
 
 fn (mut b VlibBackend) get(location libghostty.ClipboardLocation) &clipboard.Clipboard {
@@ -259,5 +255,14 @@ fn (mut b VlibBackend) get(location libghostty.ClipboardLocation) &clipboard.Cli
 // text targets. MIME types compare case-insensitively.
 fn is_text_mime(m string) bool {
 	l := m.to_lower()
-	return l.starts_with('text/plain') || l in ['utf8_string', 'text', 'string']
+	return l.all_before(';').trim_space() == 'text/plain' || l in ['utf8_string', 'text', 'string']
+}
+
+// release_clipboard destroys `c` if it was opened. A clipboard whose display
+// never opened (X11 with DISPLAY naming no server) must not be destroyed:
+// V's X11 clipboard would destroy a window on a nil display and crash.
+fn release_clipboard(mut c clipboard.Clipboard) {
+	if !isnil(c) && c.check_availability() {
+		c.destroy()
+	}
 }

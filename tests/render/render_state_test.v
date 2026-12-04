@@ -9,6 +9,12 @@ mut:
 	frees  int
 }
 
+// UpdateErrors collects the errors a callback saw, through a reference.
+struct UpdateErrors {
+mut:
+	msgs []string
+}
+
 fn test_render_state_new_free() {
 	mut rs := RenderState.new()!
 	rs.free()
@@ -218,4 +224,23 @@ fn test_render_state_custom_allocator_retained() {
 	rs.free()
 	assert counter.allocs > 0
 	assert counter.frees > 0
+}
+
+fn test_update_from_a_callback_fails() {
+	mut rs := RenderState.new()!
+	defer { rs.free() }
+	mut log := &UpdateErrors{}
+	mut t := Terminal.new(
+		cols:    10
+		rows:    2
+		on_bell: fn [mut rs, mut log] (mut t Terminal) {
+			rs.update(t) or { log.msgs << err.msg() }
+			rs.begin_update(t) or { log.msgs << err.msg() }
+		}
+	)!
+	defer { t.free() }
+	t.vt_write_string('\x07')
+	assert log.msgs.len == 2
+	assert log.msgs.all(it.contains('called from a callback')), log.msgs.str()
+	rs.update(t)!
 }

@@ -26,8 +26,6 @@ char* ptsname(int fd);
 int ptsname_r(int fd, char* buf, size_t len);
 #endif
 
-// Spawn argv[0] with argv/envp (envp NULL = inherit) in a new pseudo-terminal
-// of cols x rows cells. On success returns the child pid and stores the master
 // libghostty_v_pty_open_master opens a pseudo-terminal master, close-on-exec
 // from the start where the system allows it, so a process another thread
 // starts meanwhile can't inherit it (forkpty can't promise that).
@@ -115,13 +113,17 @@ static int libghostty_v_pty_spawn(char* const* argv, char* const* envp, const ch
 
 // Wait up to timeout_ms (-1 = forever) for fd to become readable, and also
 // writable when want_write is set. Returns a mask (1 = readable or hung up,
-// 2 = writable), 0 on timeout, or -errno on error.
+// 2 = writable), 0 on timeout, or -errno on error. A signal ends the wait
+// with -EINTR, so the caller can wait again for the time that is left
+// rather than for the whole timeout.
 static int libghostty_v_pty_poll(int fd, int timeout_ms, int want_write) {
     struct pollfd p = { .fd = fd, .events = POLLIN | (want_write ? POLLOUT : 0) };
-    int r;
-    do { r = poll(&p, 1, timeout_ms); } while (r < 0 && errno == EINTR);
+    int r = poll(&p, 1, timeout_ms);
     if (r < 0) return -errno;
     if (r == 0) return 0;
+    // A closed descriptor is an error, not "readable": reporting it as
+    // readable would make the caller read it, or poll it again forever.
+    if (p.revents & POLLNVAL) return -EBADF;
     int mask = 0;
     if (p.revents & (POLLIN | POLLHUP | POLLERR)) mask |= 1;
     if (p.revents & POLLOUT) mask |= 2;

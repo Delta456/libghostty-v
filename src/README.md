@@ -7,7 +7,7 @@ and the value types (`color.c.v`, `style.c.v`, `modes.c.v`, …).
 
 The optional modules `libghostty.pty`, `libghostty.host` and
 `libghostty.host.system_clipboard` are separate, so programs that don't need
-them don't link stbi or X11.
+them don't link a PNG decoder or X11.
 
 ## The terminal
 

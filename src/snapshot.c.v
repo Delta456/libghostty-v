@@ -277,7 +277,7 @@ pub fn (mut d SnapshotDecoder) set_compress_history(compress bool) ! {
 
 // set_kitty_image_storage_limit sets the maximum number of bytes of Kitty
 // graphics images kept for each restored screen. The default is the limit a
-// Terminal.new terminal uses; zero disables Kitty graphics on the restored terminal.
+// new terminal uses; zero disables Kitty graphics on the restored terminal.
 // Snapshots do not record the source terminal's limit. Images are restored
 // oldest first and an image that does not fit evicts older ones. Only allowed
 // before decoding starts.
@@ -318,13 +318,26 @@ pub fn (mut d SnapshotDecoder) ready() !&Terminal {
 // progress reports zero rows or zero bytes. A decoding error poisons the
 // decoder; only `free` may be called afterwards. Fails with `.invalid_value`
 // if the terminal returned by `ready` has already been freed.
+//
+// `next` changes that terminal, so it fails when called from one of its
+// callbacks or writers, and while it runs the terminal counts as busy: a
+// reader (`SnapshotDecoder.new`) that writes to, resets, resizes or frees it
+// panics, as from a callback.
 pub fn (mut d SnapshotDecoder) next() !bool {
-	if !isnil(d.term) && isnil(d.term.ptr) {
-		return GhosttyError{
-			result: .invalid_value
+	mut t := d.term
+	if !isnil(t) {
+		if isnil(t.ptr) {
+			return GhosttyError{
+				result: .invalid_value
+			}
 		}
+		t.check_idle(@METHOD)!
+		t.enter(@METHOD)
 	}
 	r := C.ghostty_snapshot_decoder_next(d.ptr)
+	if !isnil(t) {
+		t.leave()
+	}
 	if r == i32(Result.success) {
 		return true
 	}

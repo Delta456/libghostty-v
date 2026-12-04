@@ -240,7 +240,7 @@ mut:
 	// allocator keeps a custom allocator reachable by the V GC: libghostty
 	// stores the pointer without copying it and uses it until free().
 	allocator &C.GhosttyAllocator = unsafe { nil }
-	// iter_rows / iter_cells back `rows()` and `Row.cells()`; created on
+	// iter_rows / iter_cells back `rows()` and `RenderRow.cells()`; created on
 	// first use and freed with the render state.
 	iter_rows  &RowIterator = unsafe { nil }
 	iter_cells &RowCells    = unsafe { nil }
@@ -283,6 +283,7 @@ pub fn (rs &RenderState) raw() &C.GhosttyRenderStateImpl {
 // The caller must hold exclusive access to the terminal while update runs.
 // It is equivalent to `begin_update` immediately followed by `end_update`.
 pub fn (mut rs RenderState) update(t &Terminal) ! {
+	rs.before_update(t, @METHOD)!
 	check(C.ghostty_render_state_update(rs.ptr, t.raw()))!
 }
 
@@ -291,6 +292,7 @@ pub fn (mut rs RenderState) update(t &Terminal) ! {
 // before reading the render state. Callers that guard the terminal with a
 // lock only need to hold it for this call.
 pub fn (mut rs RenderState) begin_update(t &Terminal) ! {
+	rs.before_update(t, @METHOD)!
 	check(C.ghostty_render_state_begin_update(rs.ptr, t.raw()))!
 }
 
@@ -567,6 +569,16 @@ pub fn (rs &RenderState) row_iterator(mut ri RowIterator) ! {
 // changed, use `image_placements_generation`.
 pub fn (rs &RenderState) image_iterator(mut it ImageIterator) ! {
 	rs.get(.image_iterator, &it.ptr)!
+}
+
+// before_update refuses an update from a callback of `t` (an update consumes
+// the terminal's dirty state), and retires the rows handed out by `rows()`:
+// they read the snapshot this update replaces.
+fn (mut rs RenderState) before_update(t &Terminal, call string) ! {
+	t.check_idle(call)!
+	if !isnil(rs.iter_rows) {
+		rs.iter_rows.moves++
+	}
 }
 
 @[inline]

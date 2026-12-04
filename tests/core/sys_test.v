@@ -38,6 +38,7 @@ fn test_sys_set_log_stderr() {
 }
 
 fn test_sys_log_trampoline_direct() {
+	state := voidptr(libghostty.sys_callbacks_state())
 	mut got := []string{}
 	mut gp := &got
 	libghostty.sys_set_log(fn [mut gp] (level SysLogLevel, scope string, message string) {
@@ -45,15 +46,13 @@ fn test_sys_log_trampoline_direct() {
 	})!
 	scope := 'osc'
 	msg := 'hello'
-	libghostty.sys_log_trampoline(voidptr(libghostty.sys_callbacks_state()), i32(SysLogLevel.warning), scope.str,
-		uint(scope.len), msg.str, uint(msg.len))
-	libghostty.sys_log_trampoline(voidptr(libghostty.sys_callbacks_state()), i32(SysLogLevel.info), unsafe { nil },
-		0, msg.str, uint(msg.len))
+	libghostty.sys_log_trampoline(state, i32(SysLogLevel.warning), scope.str, uint(scope.len), msg.str,
+		uint(msg.len))
+	libghostty.sys_log_trampoline(state, i32(SysLogLevel.info), unsafe { nil }, 0, msg.str, uint(msg.len))
 	assert got == ['warning|osc|hello', 'info||hello']
 	libghostty.sys_set_log(none)!
 	// With no callback installed the trampoline is a no-op.
-	libghostty.sys_log_trampoline(voidptr(libghostty.sys_callbacks_state()), 0, unsafe { nil }, 0, unsafe { nil },
-		0)
+	libghostty.sys_log_trampoline(state, 0, unsafe { nil }, 0, unsafe { nil }, 0)
 	assert got.len == 2
 }
 
@@ -62,6 +61,7 @@ fn test_sys_set_decode_png_none() {
 }
 
 fn test_sys_set_decode_png_callback() {
+	state := voidptr(libghostty.sys_callbacks_state())
 	libghostty.sys_set_decode_png(fn (data []u8) !SysImage {
 		return SysImage{
 			width:  1
@@ -72,8 +72,8 @@ fn test_sys_set_decode_png_callback() {
 	// Drive the trampoline directly with the default allocator.
 	mut out := C.GhosttySysImage{}
 	png := [u8(0x89), `P`, `N`, `G`]
-	ok := libghostty.sys_decode_png_trampoline(voidptr(libghostty.sys_callbacks_state()), unsafe { nil },
-		png.data, uint(png.len), &out)
+	ok := libghostty.sys_decode_png_trampoline(state, unsafe { nil }, png.data, uint(png.len),
+		&out)
 	assert ok
 	assert out.width == 1 && out.height == 1 && out.data_len == 4
 	assert unsafe { out.data[3] } == 255
@@ -82,6 +82,7 @@ fn test_sys_set_decode_png_callback() {
 }
 
 fn test_sys_decode_png_rejects_wrong_size() {
+	state := voidptr(libghostty.sys_callbacks_state())
 	// 2x1 pixels need 8 bytes of RGBA; 6 (RGB) would make libghostty read
 	// past the end, so the image is rejected.
 	libghostty.sys_set_decode_png(fn (data []u8) !SysImage {
@@ -93,8 +94,8 @@ fn test_sys_decode_png_rejects_wrong_size() {
 	})!
 	mut out := C.GhosttySysImage{}
 	png := [u8(0x89), `P`, `N`, `G`]
-	ok := libghostty.sys_decode_png_trampoline(voidptr(libghostty.sys_callbacks_state()), unsafe { nil },
-		png.data, uint(png.len), &out)
+	ok := libghostty.sys_decode_png_trampoline(state, unsafe { nil }, png.data, uint(png.len),
+		&out)
 	assert !ok
 	assert isnil(out.data)
 	libghostty.sys_set_decode_png(none)!
@@ -105,18 +106,19 @@ fn test_sys_set_random_secure_none() {
 }
 
 fn test_sys_set_random_secure_callback() {
+	state := voidptr(libghostty.sys_callbacks_state())
 	libghostty.sys_set_random_secure(fn (mut buf []u8) ! {
 		for i in 0 .. buf.len {
 			buf[i] = u8(i)
 		}
 	})!
 	mut buf := []u8{len: 4}
-	assert libghostty.sys_random_secure_trampoline(voidptr(libghostty.sys_callbacks_state()), buf.data, 4)
+	assert libghostty.sys_random_secure_trampoline(state, buf.data, 4)
 	assert buf == [u8(0), 1, 2, 3]
 	// Restore the platform source so this process-global option cannot
 	// affect later tests.
 	libghostty.sys_set_random_secure(none)!
-	assert !libghostty.sys_random_secure_trampoline(voidptr(libghostty.sys_callbacks_state()), buf.data, 4)
+	assert !libghostty.sys_random_secure_trampoline(state, buf.data, 4)
 }
 
 fn test_sys_set_raw_invalid() {
@@ -131,24 +133,25 @@ fn test_sys_set_raw_invalid() {
 // of filling it in place must still fill libghostty's buffer, or fail; it
 // must never report success with the C buffer untouched.
 fn test_sys_random_secure_reassigned_buffer() {
+	state := voidptr(libghostty.sys_callbacks_state())
 	libghostty.sys_set_random_secure(fn (mut buf []u8) ! {
 		buf = []u8{len: buf.len, init: 0x5a}
 	})!
 	mut buf := []u8{len: 4}
-	assert libghostty.sys_random_secure_trampoline(voidptr(libghostty.sys_callbacks_state()), buf.data, 4)
+	assert libghostty.sys_random_secure_trampoline(state, buf.data, 4)
 	assert buf == [u8(0x5a), 0x5a, 0x5a, 0x5a]
 	// A replacement of the wrong length cannot fill the request.
 	libghostty.sys_set_random_secure(fn (mut buf []u8) ! {
 		buf = []u8{len: 2, init: 1}
 	})!
-	assert !libghostty.sys_random_secure_trampoline(voidptr(libghostty.sys_callbacks_state()), buf.data, 4)
+	assert !libghostty.sys_random_secure_trampoline(state, buf.data, 4)
 	// Growing the slice in place (append) reallocates too.
 	libghostty.sys_set_random_secure(fn (mut buf []u8) ! {
 		buf.clear()
 		buf << [u8(7), 7, 7, 7]
 	})!
 	buf = []u8{len: 4}
-	assert libghostty.sys_random_secure_trampoline(voidptr(libghostty.sys_callbacks_state()), buf.data, 4)
+	assert libghostty.sys_random_secure_trampoline(state, buf.data, 4)
 	assert buf == [u8(7), 7, 7, 7]
 	libghostty.sys_set_random_secure(none)!
 }

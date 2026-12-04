@@ -3,8 +3,11 @@
 Connects libghostty's host hooks to V's standard library, so features that
 need help from the host program work without writing callbacks:
 
-- PNG decoding (`stbi`): Kitty graphics images sent as PNG are rejected
-  unless a decoder is installed.
+- PNG decoding (stb_image, which V ships for its `stbi` module): Kitty
+  graphics images sent as PNG are rejected unless a decoder is installed.
+  `decode_png` uses its own build of it, which decodes only PNG and fails
+  once it would hold more than 1 GiB, so a small file can't make it use
+  gigabytes.
 - Secure random (`crypto.rand`): an optional override of the system source
   libghostty already uses for Kitty clipboard (OSC 5522) one-time passwords;
   only needed on targets without one.

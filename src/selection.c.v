@@ -382,8 +382,10 @@ pub fn (mut g SelectionGesture) reset() {
 // selection snapshot, or `none` when the event updates gesture state but
 // does not currently produce a selection. An event missing what its action
 // needs (a drag without geometry or a cell, for example) is a programming
-// error and panics, like other misuse.
+// error and panics, like other misuse, and so is applying an event from a
+// callback of `t` (an autoscroll tick scrolls the terminal).
 pub fn (mut g SelectionGesture) event(t &Terminal, ev &SelectionGestureEvent) ?Selection {
+	t.check_idle(@METHOD) or { panic(err) }
 	g.term = t
 	mut cs := C.GhosttySelection{}
 	return selection_or_none(C.ghostty_selection_gesture_event(g.ptr, t.ptr, ev.ptr, &cs), &cs, @METHOD)

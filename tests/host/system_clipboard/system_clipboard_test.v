@@ -180,11 +180,13 @@ fn test_free_after_terminal() {
 
 fn test_text_mime_types() {
 	// text/plain with any parameters, and the X11 text targets, in any case.
-	for m in ['text/plain', 'text/plain;charset=utf-8', 'TEXT/PLAIN', 'UTF8_STRING', 'TEXT', 'STRING',
-		'utf8_string'] {
+	for m in ['text/plain', 'text/plain;charset=utf-8', 'text/plain ; charset=utf-8', 'TEXT/PLAIN',
+		'UTF8_STRING', 'TEXT', 'STRING', 'utf8_string'] {
 		assert system_clipboard.is_text_mime(m), m
 	}
-	for m in ['image/png', 'text/html', 'application/octet-stream', ''] {
+	// Near misses: another type that only starts with text/plain.
+	for m in ['text/plainfoo', 'text/plain-x', 'image/png', 'text/html', 'application/octet-stream',
+		''] {
 		assert !system_clipboard.is_text_mime(m), m
 	}
 }

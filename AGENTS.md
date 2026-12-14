@@ -209,7 +209,9 @@ naming) and its tests.
   block that yields an option (`f() or { p.next() }` where `next` returns
   `?T`; use a loop); a function named like a C library function that a
   header the program includes declares (`pause` in `examples/record`), which
-  clashes with it in the generated C. V has no
+  clashes with it in the generated C; a type named like one in `json2`
+  (`Doc`) given to `json2.decode[T]`, which then builds json2's type (hence
+  `TypesDoc` in `scripts/abi_check.vsh`). V has no
   `\e` escape (it stays a backslash and an `e`): write ESC as `\x1b`.
   When the C compiler fails, rerun with `-no-retry-compilation`: V
   otherwise retries with an older fallback compiler whose errors

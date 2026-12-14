@@ -92,8 +92,8 @@ int main(int c, char **v) {
 }
 '
 
-// Doc is the JSON that `ghostty_type_json()` returns.
-struct Doc {
+// TypesDoc is the JSON that `ghostty_type_json()` returns.
+struct TypesDoc {
 	library_version string
 	commit          string
 	types           map[string]CType
@@ -219,9 +219,9 @@ fn die(status int, msg string) {
 
 // load_types reads the type JSON from `path`, or builds a tiny C program that writes
 // it, against include/ and the library from pkg-config or build/.
-fn load_types(path string) !Doc {
+fn load_types(path string) !TypesDoc {
 	if text := os.read_file(path) {
-		return json2.decode[Doc](text)!
+		return json2.decode[TypesDoc](text)!
 	}
 	tmp := release.private_temp_dir('abi_check')!
 	defer {
@@ -241,7 +241,7 @@ fn load_types(path string) !Doc {
 			return error('`${cmd.join(' ')}` failed:\n${res.output}')
 		}
 	}
-	return json2.decode[Doc](os.read_file('${tmp}/types.json')!)!
+	return json2.decode[TypesDoc](os.read_file('${tmp}/types.json')!)!
 }
 
 // read_bindings collects the V enums and the fields of the `struct C.X` / `union C.X`
@@ -394,7 +394,7 @@ fn check_flag_enums(enums map[string]VEnum, constants map[string]string) []strin
 
 // check_enums compares each V enum with the C enum it mirrors, adding to `errors`,
 // and returns the names of the mirrored C enums.
-fn check_enums(enums map[string]VEnum, doc Doc, mut errors []string) map[string]bool {
+fn check_enums(enums map[string]VEnum, doc TypesDoc, mut errors []string) map[string]bool {
 	mut c_enums := map[string]string{} // lower-case name -> name
 	for cname, c in doc.types {
 		if c.kind == 'enum' {
@@ -467,7 +467,7 @@ fn v_member_name(cname string, cmember string) string {
 // check_structs checks that each field of the bound C structs and unions exists in C
 // with the V type's size, adding to `errors`, and returns notes on what it couldn't
 // check.
-fn check_structs(structs map[string]map[string]string, doc Doc, mut errors []string) []string {
+fn check_structs(structs map[string]map[string]string, doc TypesDoc, mut errors []string) []string {
 	mut notes := []string{}
 	for sname, fields in structs {
 		c := doc.types[sname.all_after('C.')] or {

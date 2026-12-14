@@ -156,6 +156,16 @@ pub const mode_in_band_size_reports = Mode(2048)
 // mode_kitty_paste_events enables Kitty clipboard protocol paste events.
 pub const mode_kitty_paste_events = Mode(5522)
 
+// mode_win32_input is win32-input-mode (mode 9001). A Windows console host
+// turns it on to ask for keyboard input as Windows key records instead of
+// as plain bytes.
+//
+// The terminal only records whether this mode is on. It does not change
+// how keys are encoded, and `KeyEncoder.set_from_terminal` ignores it. To
+// send key records, check this mode with `Terminal.mode` and set the
+// encoder's `.win32_input` option yourself.
+pub const mode_win32_input = Mode(9001)
+
 // Mode.new builds a Mode from its number and whether it is an ANSI mode.
 pub fn Mode.new(value u16, ansi bool) Mode {
 	return Mode((value & 0x7FFF) | (u16(ansi) << 15))

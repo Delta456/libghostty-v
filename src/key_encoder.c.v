@@ -52,6 +52,32 @@ pub enum KeyEncoderOption as i32 {
 	// backarrow_key_mode is backarrow key mode (bool). When false (the
 	// default) backspace emits 0x7f; when true, 0x08.
 	backarrow_key_mode = 8
+	// win32_input encodes each key event as a Windows key record (bool,
+	// default false). A Windows console host reads this format after it
+	// turns on `mode_win32_input`. Each record is an escape sequence of the
+	// form `CSI Vk ; Sc ; Uc ; Kd ; Cs ; Rc _`; the win32-input-mode
+	// specification
+	// (https://github.com/microsoft/terminal/blob/main/doc/specs/%234999%20-%20Improved%20keyboard%20handling%20in%20Conpty.md)
+	// describes each field.
+	//
+	// `KeyEncoder.set_from_terminal` resets this option to false, even when
+	// the terminal has `mode_win32_input` on, so set it again after each
+	// call. The terminal can't make this choice on its own: a Windows
+	// console keeps mode 9001 on for as long as it runs, but a program in
+	// that console can still ask for plain bytes instead, by enabling
+	// ENABLE_VIRTUAL_TERMINAL_INPUT.
+	//
+	// Kitty keyboard flags take precedence over this option: while any
+	// Kitty flag is set, it has no effect.
+	//
+	// Key releases produce records too, not only presses and repeats,
+	// because the console host expects one for every release. Pass release
+	// events to `KeyEncoder.encode` and send what it returns.
+	//
+	// A key event's Windows key data (`KeyEvent.set_win32`) makes the
+	// records match the keyboard layout; without it the encoder works the
+	// codes out itself.
+	win32_input = 9
 }
 
 // KeyEncoderConfig configures `KeyEncoder.new`. Unset fields keep
@@ -145,10 +171,15 @@ pub fn (mut enc KeyEncoder) set_option_as_alt(val OptionAsAlt) ! {
 // modifyOtherKeys state, and Kitty keyboard protocol flags, replacing any
 // values set earlier.
 //
-// The macOS option-as-alt option cannot be determined from terminal state
-// and is reset to `.false_` by this call; use `set_option_as_alt` afterward
-// if needed. The caller must serialize access to both the encoder and the
-// terminal during this call.
+// Two options can't be read from the terminal, so this call resets them to
+// their defaults. Set them again afterward if you need them:
+// - the macOS option-as-alt setting is reset to `.false_`; use
+//   `set_option_as_alt` to change it.
+// - `.win32_input` is reset to false, even when the terminal has
+//   `mode_win32_input` on; use `set_bool` to change it.
+//
+// The caller must serialize access to both the encoder and the terminal
+// during this call.
 pub fn (mut enc KeyEncoder) set_from_terminal(t &Terminal) ! {
 	check(C.ghostty_key_encoder_set_from_terminal(enc.ptr, t.raw()))!
 }

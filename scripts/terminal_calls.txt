@@ -138,6 +138,7 @@ ghostty_key_event_get_key none
 ghostty_key_event_get_mods none
 ghostty_key_event_get_unshifted_codepoint none
 ghostty_key_event_get_utf8 none
+ghostty_key_event_get_win32 none
 ghostty_key_event_new none
 ghostty_key_event_set_action none
 ghostty_key_event_set_composing none
@@ -146,6 +147,7 @@ ghostty_key_event_set_key none
 ghostty_key_event_set_mods none
 ghostty_key_event_set_unshifted_codepoint none
 ghostty_key_event_set_utf8 none
+ghostty_key_event_set_win32 none
 ghostty_kitty_graphics_placement_iterator_free none
 ghostty_kitty_graphics_placement_iterator_new none
 ghostty_kitty_graphics_placement_iterator_set none

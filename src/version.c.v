@@ -23,16 +23,16 @@ pub const header_version_major = 1
 
 // header_version_minor is the minor version of the headers
 // (`GHOSTTY_VT_VERSION_MINOR`).
-pub const header_version_minor = 0
+pub const header_version_minor = 1
 
 // header_version_patch is the patch version of the headers
 // (`GHOSTTY_VT_VERSION_PATCH`).
-pub const header_version_patch = 2
+pub const header_version_patch = 0
 
 // header_version is the version of the headers as a string, such as
 // "1.0.0" (`GHOSTTY_VT_VERSION`). It never has a pre-release or build
 // suffix such as "-dev".
-pub const header_version = '1.0.2'
+pub const header_version = '1.1.0'
 
 // version returns the full version of the loaded library, such as
 // "1.1.0-dev+9a018f5cc". It is the same text as

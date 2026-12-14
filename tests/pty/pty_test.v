@@ -29,7 +29,8 @@ fn test_spawn_output_and_exit_code() {
 	mut p := Pty.start(['sh', '-c', 'printf hello; exit 3'])!
 	defer { p.free() }
 	assert read_all(mut p) == 'hello'
-	assert p.wait()! == 3
+	status := p.wait()!
+	assert status == 3
 	assert p.exit_code()? == 3
 }
 
@@ -37,7 +38,8 @@ fn test_missing_program_exits_127() {
 	mut p := Pty.start(['libghostty-no-such-program'])!
 	defer { p.free() }
 	read_all(mut p)
-	assert p.wait()! == 127
+	status := p.wait()!
+	assert status == 127
 }
 
 fn test_empty_argv_is_an_error() {
@@ -74,7 +76,8 @@ fn test_input_is_echoed_by_cat() {
 	}
 	p.write([u8(4)])! // ^D ends cat
 	read_all(mut p)
-	assert p.wait()! == 0
+	status := p.wait()!
+	assert status == 0
 }
 
 fn test_env_term_and_cwd() {
@@ -146,7 +149,8 @@ fn test_start_shell_uses_shell_env() {
 	defer { p.free() }
 	p.write_string('echo shell-ok; exit 4\n')!
 	assert read_all(mut p).contains('shell-ok')
-	assert p.wait()! == 4
+	status := p.wait()!
+	assert status == 4
 }
 
 fn test_wait_readable_and_read() {
@@ -165,7 +169,8 @@ fn test_kill_reports_signal_exit_code() {
 	defer { p.free() }
 	assert p.exit_code() == none
 	p.kill(15)
-	assert p.wait()! == 128 + 15
+	status := p.wait()!
+	assert status == 128 + 15
 	// Killing an already reaped child is a no-op.
 	p.kill(15)
 	assert p.exit_code()? == 143
@@ -247,7 +252,8 @@ fn test_exit_code_is_kept() {
 	mut p := Pty.start(['sh', '-c', 'exit 3'])!
 	defer { p.free() }
 	read_all(mut p)
-	assert p.wait()! == 3
+	status := p.wait()!
+	assert status == 3
 	assert p.exit_code()? == 3
 	assert p.exit_code()? == 3 // asked again: kept, not lost with the reaped child
 }

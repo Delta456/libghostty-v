@@ -1,10 +1,33 @@
 module main
 
+import os
 import libghostty { ColorRGB, MouseShape, Palette, Screen, ScreenMemoryUsage, Terminal }
+
+const freed_getter_env = 'LIBGHOSTTY_V_FREED_GETTER'
 
 struct ShapeCase {
 	input string
 	want  MouseShape
+}
+
+const freed_getters = ['color_background', 'color_background_default', 'color_cursor',
+	'color_cursor_default', 'color_foreground', 'color_foreground_default', 'mouse_shift_capture',
+	'scrollback_max_bytes', 'scrollback_max_lines', 'selection']!
+
+// testsuite_begin runs one getter on a freed terminal instead of the tests
+// when the test binary is started again by `freed_getter_case`: a `?T`
+// getter panics there, which a test can only see from outside.
+fn testsuite_begin() {
+	name := os.getenv(freed_getter_env)
+	if name == '' {
+		return
+	}
+	run_freed_getter(name) or {
+		eprintln('case failed: ${err}')
+		exit(3)
+	}
+	println('case finished')
+	exit(0)
 }
 
 // Ported from go-libghostty terminal_data_test.go and the terminal part of
@@ -245,4 +268,135 @@ fn test_terminal_get_multi() {
 		return
 	}
 	assert false, 'expected no_value'
+}
+
+// modify_other_keys_state_2 follows each sequence that changes xterm's
+// modifyOtherKeys state 2. Every case starts with the state on, writes one
+// input, and checks the result.
+fn test_modify_other_keys_state_2() {
+	mut t := Terminal.new(cols: 10, rows: 3)!
+	defer { t.free() }
+	// A new terminal starts with the state off.
+	assert !t.modify_other_keys_state_2()!
+
+	enable := '\x1b[>4;2m'
+	cases := [
+		// Turns off.
+		['modifyOtherKeys 0', '\x1b[>4;0m', 'false'],
+		['modifyOtherKeys 1', '\x1b[>4;1m', 'false'],
+		['modifyOtherKeys 3', '\x1b[>4;3m', 'false'],
+		['modifyOtherKeys no value', '\x1b[>4m', 'false'],
+		['reset all key modifiers', '\x1b[>m', 'false'],
+		['modifyKeyboard', '\x1b[>0m', 'false'],
+		['modifyCursorKeys with value', '\x1b[>1;2m', 'false'],
+		['modifyFunctionKeys', '\x1b[>2m', 'false'],
+		['disable modifiers', '\x1b[>4n', 'false'],
+		['disable modifiers no value', '\x1b[>n', 'false'],
+		['DECSTR', '\x1b[!p', 'false'],
+		['RIS', '\x1bc', 'false'],
+		// Leaves it alone.
+		['enable again', enable, 'true'],
+		['modifyKeypadKeys', '\x1b[>3m', 'true'],
+		['modifyStringKeys', '\x1b[>5m', 'true'],
+		['three parameters', '\x1b[>4;1;0m', 'true'],
+		['alternate screen', '\x1b[?1049h', 'true'],
+		['primary screen', '\x1b[?1049l', 'true'],
+	]
+	for c in cases {
+		t.vt_write_string(enable)
+		assert t.modify_other_keys_state_2()!, '${c[0]}: not on after enable'
+		t.vt_write_string(c[1])
+		assert t.modify_other_keys_state_2()! == (c[2] == 'true'), c[0]
+	}
+
+	// Terminal.reset clears it too.
+	t.vt_write_string(enable)
+	t.reset()
+	assert !t.modify_other_keys_state_2()!
+
+	// get_multi reads the same value.
+	t.vt_write_string(enable)
+	mut v := false
+	t.get_multi([.modify_other_keys_state_2], [voidptr(&v)])!
+	assert v
+}
+
+// A terminal restored from a snapshot has the modifyOtherKeys state 2 it
+// had when the snapshot was taken.
+fn test_modify_other_keys_state_2_snapshot() {
+	for want in [false, true] {
+		mut t := Terminal.new(cols: 10, rows: 3)!
+		if want {
+			t.vt_write_string('\x1b[>4;2m')
+		}
+		data := t.snapshot_bytes()!
+		t.free()
+		mut d := libghostty.SnapshotDecoder.from_bytes(data)!
+		mut restored := d.decode()!
+		d.free()
+		defer { restored.free() }
+		assert restored.modify_other_keys_state_2()! == want
+	}
+}
+
+// mouse_shift_capture is `none` until the program sets it with
+// XTSHIFTESCAPE.
+fn test_mouse_shift_capture() {
+	mut t := Terminal.new(cols: 10, rows: 3)!
+	defer { t.free() }
+	if v := t.mouse_shift_capture() {
+		assert false, 'new terminal: got ${v}, want none'
+	}
+	t.vt_write_string('\x1b[>1s')
+	assert t.mouse_shift_capture()? == true
+	t.vt_write_string('\x1b[>0s')
+	assert t.mouse_shift_capture()? == false
+}
+
+// A `?T` getter returns none only when the value is absent. On a freed
+// terminal it panics instead, so a use after free is not read as "no value".
+fn test_option_getters_on_a_freed_terminal_panic() {
+	// The control: the same getter on a live terminal finishes.
+	live := freed_getter_case('live')
+	assert live.exit_code == 0 && live.output.contains('case finished'), live.output
+	for name in freed_getters {
+		res := freed_getter_case(name)
+		assert res.exit_code != 0, '${name}: ${res.output}'
+		assert res.output.contains('ghostty: invalid value'), '${name}: ${res.output}'
+	}
+}
+
+// freed_getter_case runs `run_freed_getter(name)` in a new copy of this test
+// binary.
+fn freed_getter_case(name string) os.Result {
+	os.setenv(freed_getter_env, name, true)
+	defer {
+		os.unsetenv(freed_getter_env)
+	}
+	return os.exec([os.executable()])
+}
+
+// run_freed_getter calls the getter `name` on a freed terminal, or
+// `mouse_shift_capture` on a live one for 'live'.
+fn run_freed_getter(name string) ! {
+	mut t := Terminal.new(cols: 10, rows: 3)!
+	if name == 'live' {
+		_ = t.mouse_shift_capture()
+		t.free()
+		return
+	}
+	t.free()
+	match name {
+		'color_background' { _ = t.color_background() }
+		'color_background_default' { _ = t.color_background_default() }
+		'color_cursor' { _ = t.color_cursor() }
+		'color_cursor_default' { _ = t.color_cursor_default() }
+		'color_foreground' { _ = t.color_foreground() }
+		'color_foreground_default' { _ = t.color_foreground_default() }
+		'mouse_shift_capture' { _ = t.mouse_shift_capture() }
+		'scrollback_max_bytes' { _ = t.scrollback_max_bytes() }
+		'scrollback_max_lines' { _ = t.scrollback_max_lines() }
+		'selection' { _ = t.selection() }
+		else { return error('unknown getter ${name}') }
+	}
 }

@@ -36,6 +36,20 @@ fn C.ghostty_key_event_set_unshifted_codepoint(event &C.GhosttyKeyEventImpl, cod
 
 fn C.ghostty_key_event_get_unshifted_codepoint(event &C.GhosttyKeyEventImpl) u32
 
+fn C.ghostty_key_event_set_win32(event &C.GhosttyKeyEventImpl, win32 C.GhosttyKeyEventWin32) i32
+
+fn C.ghostty_key_event_get_win32(event &C.GhosttyKeyEventImpl) C.GhosttyKeyEventWin32
+
+@[typedef]
+struct C.GhosttyKeyEventWin32 {
+mut:
+	virtual_key      u16
+	scan_code        u16
+	extended         bool
+	has_unicode_char bool
+	unicode_char     u16
+}
+
 // KeyAction is the type of keyboard input event (`GhosttyKeyAction`).
 pub enum KeyAction as i32 {
 	// release indicates a key was released.
@@ -251,7 +265,106 @@ pub:
 	composing           ?bool
 	utf8                ?string
 	unshifted_codepoint ?rune
+	win32               ?KeyEventWin32
 	allocator           &C.GhosttyAllocator = unsafe { nil }
+}
+
+// KeyEventWin32 holds the values that Windows reports for a key
+// (`GhosttyKeyEventWin32`). Set it on a key event with `KeyEvent.set_win32`.
+//
+// Only the Windows key record encoding (the encoder's `.win32_input`
+// option) uses these values. A key record contains a virtual key code, a
+// scan code and a character, and all three depend on the keyboard layout. A
+// `KeyEvent` does not describe the layout, so the encoder normally works
+// these values out. That is right for most keys, but not for every key on
+// layouts such as German, Spanish, Nordic and Japanese. A program that reads
+// keys from Windows messages already has the real values and can pass them
+// here.
+//
+// Every field is optional. A code left at zero, and a character left at
+// `none`, are worked out by the encoder, so `KeyEventWin32{}` has the same
+// effect as never setting one.
+//
+// The values come from the key's message (WM_KEYDOWN, WM_KEYUP,
+// WM_SYSKEYDOWN or WM_SYSKEYUP) and from the WM_CHAR or WM_SYSCHAR messages
+// that TranslateMessage posts after it. For a key press:
+//
+// ```v
+// w_param := u64(0x41) // the key message's wParam
+// l_param := i64(0x001E0001) // and its lParam
+// char_units := [u16(`a`)] // the wParam of each WM_CHAR that followed
+// event.set_win32(
+// 	virtual_key:  u8(w_param)
+// 	scan_code:    u8(l_param >> 16)
+// 	extended:     l_param & (1 << 24) != 0
+// 	unicode_char: if char_units.len > 0 { char_units[0] } else { u16(0) }
+// )!
+// ```
+//
+// The C struct stores each code in 16 bits but accepts only values up to
+// 0xFF, so this type uses `u8` for the codes.
+@[params]
+pub struct KeyEventWin32 {
+pub:
+	// virtual_key is the virtual key code, from the wParam of the key's
+	// message. Zero means the encoder works it out.
+	//
+	// Pass the code exactly as Windows reports it. Windows has already
+	// applied Num Lock and Ctrl to it: the keypad 8 key with Num Lock off is
+	// VK_UP (0x26), and Ctrl+Pause is VK_CANCEL (0x03).
+	//
+	// A code also makes keys the encoder couldn't otherwise encode work: a
+	// key event whose key is `.unidentified` gets a key record with this
+	// code. If the code is VK_PROCESSKEY (0xE5), which Windows uses for a
+	// key that an input method handled, the event's text is sent as plain
+	// text instead of a key record.
+	virtual_key u8
+	// scan_code is the scan code, from bits 16 to 23 of the key's lParam.
+	// Zero means the encoder works it out.
+	//
+	// Some Windows functions, such as MapVirtualKey with MAPVK_VK_TO_VSC_EX,
+	// return the scan code of an extended key with a 0xE0 prefix, such as
+	// 0xE01D for right Ctrl. Pass only the low byte (0x1D) and set
+	// `extended`.
+	scan_code u8
+	// extended reports whether the key is an extended key, from bit 24 of
+	// the key's lParam. Extended keys include right Ctrl, right Alt, the
+	// arrow keys and the keypad's Enter key. It is used only when
+	// `scan_code` is set; when the encoder works out the scan code, it works
+	// out this flag too.
+	extended bool
+	// unicode_char is the character the key typed, as one UTF-16 code unit:
+	// the wParam of the first WM_CHAR or WM_SYSCHAR message after the key's
+	// message. `none` means the encoder works the character out from the
+	// key event's text, key and modifiers, and from `virtual_key` if it is
+	// set. Zero means the key typed nothing, which some keys do, such as
+	// Ctrl with certain keys on some layouts. A program that reads the
+	// character messages knows the answer either way, so it should set this
+	// for every key, to zero when no character message arrived.
+	//
+	// Some characters, including most emoji, need two UTF-16 code units, and
+	// Windows posts one message for each. For these, set this to either unit
+	// and pass the whole character to `KeyEvent.set_utf8`. The encoder then
+	// sends one key record for each unit, as Windows does.
+	//
+	// Windows repeats a key's character when the key is released. Set the
+	// same character on the release as on the press. If a release has none,
+	// the encoder works one out.
+	unicode_char ?u16
+}
+
+// to_c converts the values to the C struct.
+fn (w KeyEventWin32) to_c() C.GhosttyKeyEventWin32 {
+	mut c := C.GhosttyKeyEventWin32{
+		virtual_key: u16(w.virtual_key)
+		scan_code:   u16(w.scan_code)
+		extended:    w.extended
+	}
+	if ch := w.unicode_char {
+		c.has_unicode_char = true
+		c.unicode_char = ch
+	}
+	return c
 }
 
 // KeyEvent is a keyboard input event containing information about the
@@ -385,6 +498,26 @@ pub fn (e &KeyEvent) unshifted_codepoint() rune {
 	return rune(C.ghostty_key_event_get_unshifted_codepoint(e.ptr))
 }
 
+// set_win32 sets the values that Windows reported for the key. See
+// `KeyEventWin32` for what each value means and where it comes from. Only
+// the Windows key record encoding (the encoder's `.win32_input` option)
+// uses them, so they are safe to set for every key.
+//
+// Like every other field of a key event, the values remain until they are
+// set again. A program that reuses one event for many keys should call
+// set_win32 for every key, with no arguments when it has no Windows data
+// for that key (`e.set_win32()!`), or values from one key are used for the
+// next.
+pub fn (mut e KeyEvent) set_win32(w KeyEventWin32) ! {
+	check(C.ghostty_key_event_set_win32(e.ptr, w.to_c()))!
+}
+
+// win32 returns the values last set with `set_win32`, or `KeyEventWin32{}`
+// if none were set.
+pub fn (e &KeyEvent) win32() KeyEventWin32 {
+	return C.ghostty_key_event_get_win32(e.ptr).to_v()
+}
+
 fn (mut e KeyEvent) apply(cfg KeyEventConfig) ! {
 	if v := cfg.action {
 		e.set_action(v)!
@@ -407,6 +540,9 @@ fn (mut e KeyEvent) apply(cfg KeyEventConfig) ! {
 	if v := cfg.unshifted_codepoint {
 		e.set_unshifted_codepoint(v)!
 	}
+	if v := cfg.win32 {
+		e.set_win32(v)!
+	}
 }
 
 // parse_key returns the Key for a canonical snake_case key name as returned
@@ -421,4 +557,14 @@ pub fn parse_key(s string) !Key {
 		}
 	}
 	return error('libghostty: unknown key name "${s}"')
+}
+
+// to_v converts the C struct to `KeyEventWin32`.
+fn (c C.GhosttyKeyEventWin32) to_v() KeyEventWin32 {
+	return KeyEventWin32{
+		virtual_key:  u8(c.virtual_key)
+		scan_code:    u8(c.scan_code)
+		extended:     c.extended
+		unicode_char: if c.has_unicode_char { ?u16(c.unicode_char) } else { none }
+	}
 }

@@ -103,6 +103,15 @@ pub enum TerminalData as i32 {
 	// memory_usage is the terminal's memory usage (sized
 	// C.GhosttyTerminalMemoryUsage).
 	memory_usage = 42
+	// mouse_shift_capture is whether the program wants mouse events with
+	// shift held, as set by XTSHIFTESCAPE (bool). Reading it returns
+	// `.no_value` until the program sets it. See
+	// `Terminal.mouse_shift_capture`.
+	mouse_shift_capture = 43
+	// modify_other_keys_state_2 is whether the program has turned on
+	// xterm's modifyOtherKeys state 2 (bool). See
+	// `Terminal.modify_other_keys_state_2`.
+	modify_other_keys_state_2 = 44
 }
 
 // Scrollbar is the scrollbar state for the terminal viewport
@@ -385,6 +394,38 @@ pub fn (t &Terminal) mode(m Mode) !bool {
 	return cfg.value
 }
 
+// modify_other_keys_state_2 reports whether the program running in the
+// terminal has turned on xterm's modifyOtherKeys state 2. In this state the
+// program expects modified keys that the legacy encoding can't tell apart,
+// such as Ctrl+Enter, Shift+Enter or Ctrl+Tab, to arrive as
+// `CSI 27 ; mods ; code ~`.
+//
+// The state starts off. The program turns it on with `CSI > 4 ; 2 m`. These
+// turn it off:
+// - `CSI > 4 ; Pv m` for any Pv other than 2, and `CSI > 4 m`
+// - `CSI > m`
+// - `CSI > 0 m`, `CSI > 1 m` or `CSI > 2 m`, with or without a second
+//   parameter. xterm would leave the state alone for these; Ghostty clears
+//   it.
+// - `CSI > Ps n`, for any Ps
+// - a soft reset, DECSTR (`CSI ! p`)
+// - a full reset, RIS (`ESC c`) or `Terminal.reset`
+//
+// These leave it alone: `CSI > 3 m`, `CSI > 5 m` and higher, any
+// `CSI > … m` with three or more parameters, and a switch between the
+// primary and alternate screens. A terminal restored from a snapshot has
+// the state it had when the snapshot was taken.
+//
+// `KeyEncoder.set_from_terminal` already copies this state into the
+// encoder's `.modify_other_keys_state_2` option, so a caller that only
+// encodes keys does not need to read it. Read it when a choice the encoder
+// does not make depends on it, such as whether to turn on `.win32_input`: a
+// program that asked for this state, and not for the Kitty keyboard
+// protocol, expects the `CSI 27` forms rather than Windows key records.
+pub fn (t &Terminal) modify_other_keys_state_2() !bool {
+	return t.get_bool(.modify_other_keys_state_2)
+}
+
 // mouse_shape returns the pointer shape requested through OSC 22 by the
 // program (initially `.text`). It doesn't include host-side changes such
 // as a hand over links.
@@ -392,6 +433,20 @@ pub fn (t &Terminal) mouse_shape() !MouseShape {
 	mut v := i32(0)
 	t.get_data(.mouse_shape, &v)!
 	return unsafe { MouseShape(v) }
+}
+
+// mouse_shift_capture reports whether the program running in the terminal
+// wants mouse events with shift held, as set by XTSHIFTESCAPE
+// (`CSI > Ps s`). When it is false, shift should bypass mouse tracking, for
+// example so the user can select text.
+//
+// It returns `none` until the program sets it, so a caller can tell "never
+// set" apart from an explicit `CSI > 0 s` and apply its own default.
+pub fn (t &Terminal) mouse_shift_capture() ?bool {
+	return t.get_bool(.mouse_shift_capture) or {
+		expect_no_value(err, @METHOD)
+		return none
+	}
 }
 
 // mouse_tracking reports whether any mouse tracking mode is active.

@@ -109,6 +109,12 @@ println(bytes)
 
 Write the encoded bytes to the program (its pty). Call `set_from_terminal`
 before encoding, so the output follows the program's latest mode changes.
+A Windows console host asks for keys as Windows key records (mode 9001,
+`libghostty.mode_win32_input`). `set_from_terminal` turns the encoder's
+`.win32_input` option off, even when the program set that mode, so turn it
+back on after each call when you want the records, and give each `KeyEvent`
+the codes from the Windows key messages with `set_win32` where you have
+them.
 
 ## Parsers and Unicode widths
 

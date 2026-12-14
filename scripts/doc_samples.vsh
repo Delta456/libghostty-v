@@ -40,6 +40,7 @@ const context = [
 	ContextVar{'cell_height', 'cell_height i32'},
 	ContextVar{'parser', 'mut parser SGRParser'},
 	ContextVar{'data', 'data []u8'},
+	ContextVar{'event', 'mut event KeyEvent'},
 ]
 
 // Functions a fragment may call as placeholders for the reader's own code.

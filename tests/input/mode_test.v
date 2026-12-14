@@ -41,3 +41,36 @@ fn test_device_constants() {
 	assert libghostty.da_feature_clipboard == 52
 	assert libghostty.da_device_type_vt525 == 65
 }
+
+// Mode 9001 is a DEC private mode, and the terminal records it when a
+// program turns it on and off.
+fn test_mode_win32_input() {
+	assert libghostty.mode_win32_input.value() == 9001
+	assert !libghostty.mode_win32_input.ansi()
+
+	mut t := libghostty.Terminal.new(cols: 80, rows: 24)!
+	defer { t.free() }
+	assert !t.mode(libghostty.mode_win32_input)!
+	// A Windows console host writes this when it starts.
+	t.vt_write_string('\x1b[?9001h')
+	assert t.mode(libghostty.mode_win32_input)!
+	t.vt_write_string('\x1b[?9001l')
+	assert !t.mode(libghostty.mode_win32_input)!
+}
+
+// A terminal restored from a snapshot has mode 9001 as it was saved.
+fn test_mode_win32_input_snapshot() {
+	for want in [false, true] {
+		mut t := libghostty.Terminal.new(cols: 10, rows: 3)!
+		if want {
+			t.vt_write_string('\x1b[?9001h')
+		}
+		data := t.snapshot_bytes()!
+		t.free()
+		mut d := libghostty.SnapshotDecoder.from_bytes(data)!
+		mut restored := d.decode()!
+		d.free()
+		defer { restored.free() }
+		assert restored.mode(libghostty.mode_win32_input)! == want
+	}
+}

@@ -202,20 +202,23 @@ naming) and its tests.
   C row iterator. Each records the iterator's move count and fails once it
   has moved on (`check_current`), so a stale row errors instead of reading
   another row. Do the same for any new value backed by a shared iterator.
-- **V compiler bugs to avoid** (all produce broken C, found here):
-  a custom `str()` on a `@[flag]` enum; several flag-enum method calls in one
-  string interpolation; a `match` containing `or { return … }` written
-  directly as a function argument (assign it to a variable first); an `or {}`
-  block that yields an option (`f() or { p.next() }` where `next` returns
-  `?T`; use a loop); a function named like a C library function that a
-  header the program includes declares (`pause` in `examples/record`), which
-  clashes with it in the generated C; a type named like one in `json2`
-  (`Doc`) given to `json2.decode[T]`, which then builds json2's type (hence
-  `TypesDoc` in `scripts/abi_check.vsh`). V has no
-  `\e` escape (it stays a backslash and an `e`): write ESC as `\x1b`.
-  When the C compiler fails, rerun with `-no-retry-compilation`: V
-  otherwise retries with an older fallback compiler whose errors
-  (`unknown type uint`) hide the real one.
+- **V compiler bugs to avoid** (found here; remove an entry once V master
+  has the fix):
+  - `is_empty()` of a `@[flag]` enum directly in a string interpolation, and
+    `has()`/`all()` there on a `mut` parameter, produce broken C: store the
+    result in a variable first (vlang/v#34547).
+  - A function named like a C library function that a header the program
+    includes declares (`pause`, in `unistd.h`) clashes with it in the
+    generated C: pick another name.
+  - `os.glob` also returns entries of the upper folder when two neighbouring
+    parts of the pattern are the same (`*/*`, or a checkout in
+    `…/libghostty-v/libghostty-v`): list the files with `os.ls`, as
+    `release.files_in` does (vlang/v#34554).
+- **V behaviour to know**: an `or {}` block can't yield an option
+  (`f() or { p.next() }` where `next` returns `?T`): use a loop. V has no
+  `\e` escape (it stays a backslash and an `e`): write ESC as `\x1b`. When
+  the C compiler fails, V retries with another one: rerun with
+  `-no-retry-compilation` to see only the first one's error.
 - **V keywords**: `spawn`, `select`, `none`, `false`, `fn` can't be function
   or enum member names (`pty.Pty.start`, `select_col`, `.never`, `.clean`,
   `.@fn`). In string literals `$name` is interpolation: use `\$` or raw

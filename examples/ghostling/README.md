@@ -44,10 +44,9 @@ Ghostty config, else 13pt (about 17px at 96 DPI).
 
 Characters the primary font lacks are drawn from fallback fonts: at startup
 fontconfig is asked which installed font covers Nerd Font icons, symbols,
-Braille, CJK, Hangul and Devanagari, and those are registered as fallbacks.
-`--verbose` prints the fonts chosen. Color emoji fonts can't be used
-(stb_truetype has no color glyph support), so emoji need a monochrome emoji
-font such as Symbola.
+Braille, CJK, Hangul and Devanagari, and those are loaded as fallbacks.
+`--verbose` prints the fonts chosen. Color emoji fonts aren't used, so emoji
+need a monochrome emoji font such as Symbola.
 
 ### The `LINUX_X11_QUERY_SYSTEM_DPI_FAILED` message
 
@@ -77,6 +76,9 @@ sokol scales correctly, e.g. `echo 'Xft.dpi: 144' | xrdb -merge` for 150%.
 
 - No color emoji, ligatures or italic face. Wide (CJK) glyphs from fallback
   fonts are drawn at their natural width.
+- V's font code can't draw CID-keyed OpenType fonts yet, such as Noto Sans
+  CJK, so those are skipped: Chinese, Japanese and Korean text needs a
+  TrueType font that has the characters.
 - Kitty images are decoded and stored but not drawn.
 - Dragging past the window edge doesn't scroll the selection.
 - Each frame is drawn from a cached frame description, rebuilt only when the

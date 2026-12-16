@@ -9,9 +9,10 @@ struct Metrics {
 	cell_h int = 16
 	// pad is the margin between the window edge and the grid.
 	pad int
-	// glyph_dy is the offset of the text's top inside a cell, which centres
-	// the font's ascender..descender box vertically.
-	glyph_dy int
+	// baseline is the offset of the text's baseline inside a cell, which
+	// centres the primary font's ascender..descender box vertically. Every
+	// font is drawn on it, so fallback characters line up with the others.
+	baseline int
 }
 
 // DrawRect is a filled rectangle of a frame.
@@ -23,7 +24,7 @@ struct DrawRect {
 	color gg.Color
 }
 
-// DrawGlyph is one cell's text of a frame.
+// DrawGlyph is one cell's text of a frame; `y` is its baseline.
 struct DrawGlyph {
 	x     int
 	y     int
@@ -124,7 +125,7 @@ fn (mut r Renderer) build(t &libghostty.Terminal, m Metrics, blink_on bool) ! {
 				if text != ' ' {
 					r.frame.glyphs << DrawGlyph{
 						x:     px
-						y:     py + m.glyph_dy
+						y:     py + m.baseline
 						col:   x
 						row:   y
 						text:  text
@@ -174,8 +175,9 @@ fn (mut r Renderer) row_text(y int) !string {
 	return error('row ${y} out of range')
 }
 
-// draw submits `r.frame` to gg. It must run between ctx.begin() and ctx.end().
-fn (r &Renderer) draw(ctx &gg.Context, font_size int) {
+// draw submits `r.frame` to gg, with `fallbacks` for characters the primary
+// font lacks. It must run between ctx.begin() and ctx.end().
+fn (r &Renderer) draw(ctx &gg.Context, font_size int, fallbacks []string) {
 	size := ctx.window_size()
 	ctx.draw_rect_filled(0, 0, size.width, size.height, r.frame.bg)
 	for rect in r.frame.rects {
@@ -183,9 +185,11 @@ fn (r &Renderer) draw(ctx &gg.Context, font_size int) {
 	}
 	for g in r.frame.glyphs {
 		ctx.draw_text(g.x, g.y, g.text, gg.TextCfg{
-			color: g.color
-			size:  font_size
-			bold:  g.bold
+			color:          g.color
+			size:           font_size
+			bold:           g.bold
+			family:         font_for(ctx.ft, fallbacks, g.text, g.bold)
+			vertical_align: .baseline
 		})
 	}
 	for rect in r.frame.overlays {

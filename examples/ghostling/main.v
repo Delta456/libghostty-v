@@ -47,10 +47,10 @@ mut:
 	// last_input is when the cursor last stopped blinking (ms).
 	last_input i64
 	freed      bool
-	// fonts is the primary font choice; font_data keeps fallback font files
-	// alive, because fontstash only stores a pointer to them.
+	// fonts is the primary font choice; fallbacks are the paths of the fonts
+	// for characters it lacks, in order of preference.
 	fonts     FontChoice
-	font_data [][]u8
+	fallbacks []string
 	verbose   bool
 }
 
@@ -76,17 +76,17 @@ fn (mut app App) measure() {
 	adv := ctx.text_width_f('M')
 	mut asc, mut desc, mut lh := f32(0), f32(0), f32(0)
 	if !isnil(ctx.ft) {
-		ctx.ft.fons.vert_metrics(&asc, &desc, &lh)
+		asc, desc, lh = ctx.ft.ascender, ctx.ft.descender, ctx.ft.line_height
 	}
 	scale := if ctx.scale > 0 { ctx.scale } else { f32(1) }
 	cell_w := int(math.max(1, math.round(adv)))
 	cell_h := int(math.max(1, math.ceil(lh / scale)))
-	text_h := int(math.ceil((asc - desc) / scale))
+	text_h := int(math.ceil((asc + desc) / scale))
 	app.m = Metrics{
 		cell_w:   cell_w
 		cell_h:   cell_h
 		pad:      pad
-		glyph_dy: math.max(0, (cell_h - text_h) / 2)
+		baseline: math.max(0, (cell_h - text_h) / 2) + int(math.round(asc / scale))
 	}
 }
 
@@ -137,7 +137,7 @@ fn (mut app App) frame() ! {
 	blink_on := ((time.ticks() - app.last_input) / blink_ms) % 2 == 0
 	app.renderer.build(s.term, app.m, blink_on)!
 	app.ctx.begin()
-	app.renderer.draw(app.ctx, app.font_size)
+	app.renderer.draw(app.ctx, app.font_size, app.fallbacks)
 	app.ctx.end()
 }
 

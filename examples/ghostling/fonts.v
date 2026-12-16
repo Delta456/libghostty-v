@@ -1,14 +1,16 @@
 module main
 
+import gg
 import os
+import text.shape
 
 // Font selection and fallback.
 //
-// gg draws text with fontstash, which uses one font per style. Terminal
-// output routinely mixes scripts and symbol sets that no single font covers
-// (Nerd Font icons in prompts, box drawing, CJK, symbols), so after gg has
-// loaded the primary font we register fallback fonts with fontstash: a glyph
-// missing from the primary font is drawn from the first fallback that has it.
+// gg uses one font per style. Terminal output routinely mixes scripts and
+// symbol sets that no single font covers (Nerd Font icons in prompts, box
+// drawing, CJK, symbols), so after gg has loaded the primary font we load
+// fallback fonts too: a character missing from the primary font is drawn with
+// the first fallback that has it.
 
 // FontChoice is the primary regular and bold font files.
 struct FontChoice {
@@ -24,23 +26,23 @@ const fallback_probes = [
 	0xf418, // Nerd Font git branch icon (Octicons range)
 	0xe5ff, // Nerd Font folder (Seti-UI range)
 	0x2714, // heavy check mark (Dingbats)
-	0x2800, // Braille (spinners, plots)
-	0x4e2d, // CJK ideograph
-	0xac00, // Hangul syllable
+	0x28ff, // Braille (spinners, plots)
+	0x6587, // CJK ideograph
+	0xd55c, // Hangul syllable
 	0x0915, // Devanagari
 ]!
 
-// load_fallback_fonts registers fallback fonts with gg's fontstash context
-// for every style. Call it once gg has created its fonts (in init_fn).
+// load_fallback_fonts loads the fallback fonts into gg and lists the ones that
+// work in `app.fallbacks`. Call it once gg has created its fonts (in init_fn).
 fn (mut app App) load_fallback_fonts(primary FontChoice, verbose bool) {
-	if isnil(app.ctx.ft) || isnil(app.ctx.ft.fons) {
+	if isnil(app.ctx.ft) {
 		return
 	}
-	fons := app.ctx.ft.fons
 	mut seen := [primary.regular, primary.bold]
 	mut paths := []string{}
+	mut blank := []string{}
 	for cp in fallback_probes {
-		if p := fc_cover(cp) {
+		if p := fc_cover(cp, mut blank) {
 			if p !in seen {
 				seen << p
 				paths << p
@@ -54,24 +56,13 @@ fn (mut app App) load_fallback_fonts(primary FontChoice, verbose bool) {
 			paths << p
 		}
 	}
-	mut bases := []int{}
-	for id in [app.ctx.ft.font_normal, app.ctx.ft.font_bold, app.ctx.ft.font_mono,
-		app.ctx.ft.font_italic] {
-		if id >= 0 && id !in bases {
-			bases << id
-		}
-	}
-	for i, p in paths {
-		data := os.read_bytes(p) or { continue }
-		// fontstash keeps a pointer to the data: keep it alive in the app.
-		app.font_data << data
-		id := fons.add_font_mem('fallback-${i}', data, false)
-		if id < 0 {
+	for p in paths {
+		// Selecting a font by its path loads it.
+		app.ctx.set_text_cfg(gg.TextCfg{ family: p })
+		if p !in app.ctx.ft.fonts_map {
 			continue
 		}
-		for base in bases {
-			fons.add_fallback_font(base, id)
-		}
+		app.fallbacks << p
 		if verbose {
 			eprintln('ghostling: fallback font ${p}')
 		}
@@ -79,6 +70,25 @@ fn (mut app App) load_fallback_fonts(primary FontChoice, verbose bool) {
 	if verbose {
 		eprintln('ghostling: primary font ${primary.regular} (bold: ${primary.bold})')
 	}
+}
+
+// font_for returns the path of the fallback font to draw a cell's `text` with,
+// or '' when the primary font has its first character or no font does.
+fn font_for(ft &gg.FT, fallbacks []string, text string, bold bool) string {
+	if text[0] < 0x80 || isnil(ft) {
+		return ''
+	}
+	first := text.runes()[0]
+	id := if bold { ft.font_bold } else { ft.font_normal }
+	if ft.fonts[id].has_glyph(first) {
+		return ''
+	}
+	for p in fallbacks {
+		if ft.fonts[ft.fonts_map[p]].has_glyph(first) {
+			return p
+		}
+	}
+	return ''
 }
 
 // choose_fonts picks the primary font: `--font PATH`, then `$GHOSTLING_FONT`,
@@ -116,8 +126,8 @@ fn sibling_bold(path string) string {
 	return ''
 }
 
-// usable reports whether stb_truetype (used by fontstash) can load the file:
-// TrueType/OpenType outlines, not bitmap-only color emoji fonts.
+// usable reports whether gg can draw with the file: TrueType/OpenType
+// outlines, not color emoji fonts.
 fn usable(path string) bool {
 	lower := path.to_lower()
 	if !(lower.ends_with('.ttf') || lower.ends_with('.otf') || lower.ends_with('.ttc')) {
@@ -127,12 +137,18 @@ fn usable(path string) bool {
 		&& os.is_file(path)
 }
 
-// fc_list_first returns the first usable font file matching `pattern` whose
-// family contains `family_has` (any family if empty), in a stable order.
+// fc_list_first returns the first file of `fc_list`.
 fn fc_list_first(pattern string, family_has string) ?string {
+	files := fc_list(pattern, family_has)
+	return if files.len > 0 { files[0] } else { none }
+}
+
+// fc_list returns the usable font files matching `pattern` whose family
+// contains `family_has` (any family if empty), in a stable order.
+fn fc_list(pattern string, family_has string) []string {
 	res := os.exec(['fc-list', pattern, 'family', 'file'])
 	if res.exit_code != 0 {
-		return none
+		return []
 	}
 	mut files := []string{}
 	for line in res.output.split_into_lines() {
@@ -161,7 +177,7 @@ fn fc_list_first(pattern string, family_has string) ?string {
 		}
 		return compare_strings(a, b)
 	})
-	return if files.len > 0 { files[0] } else { none }
+	return files
 }
 
 // fc_family returns the first family name of a font file.
@@ -170,19 +186,32 @@ fn fc_family(path string) string {
 	return if res.exit_code == 0 { res.output.trim_space() } else { '' }
 }
 
-// fc_cover returns an installed font that has a glyph for `cp`, preferring
-// monospace fonts.
-fn fc_cover(cp u32) ?string {
+// fc_cover returns an installed font that can draw `cp`, preferring monospace
+// fonts. It adds the fonts that can't to `blank`, and skips those already there.
+fn fc_cover(cp u32, mut blank []string) ?string {
 	hex := '${cp:x}'
 	// Regular faces first: an alphabetical pick would otherwise often be a
 	// Bold or Italic file.
 	for pattern in [':spacing=100:style=Regular:charset=${hex}', ':style=Regular:charset=${hex}',
 		':spacing=100:charset=${hex}', ':charset=${hex}'] {
-		if f := fc_list_first(pattern, '') {
-			return f
+		for f in fc_list(pattern, '') {
+			if f in blank {
+				continue
+			}
+			if draws(f, rune(cp)) {
+				return f
+			}
+			blank << f
 		}
 	}
 	return none
+}
+
+// draws reports whether gg can draw the font's glyph for `cp`. V's font code
+// loads CID-keyed OpenType fonts, such as Noto Sans CJK, but draws nothing.
+fn draws(path string, cp rune) bool {
+	f := shape.load_font_file(path) or { return false }
+	return f.has_glyph(cp) && !f.rasterize(f.glyph_index(cp), 16, 0, 0).is_empty()
 }
 
 // find_font asks fontconfig for a monospace font (`style` '' or 'bold'),
